@@ -20,23 +20,28 @@
     <scroll-view class="scroll" direction="vertical" :show-scrollbar="false">
       <view class="page">
         <view v-if="mode != 'transfer'" class="form-card">
-          <view class="card-heading"><text class="card-title">选择分类</text><text class="category-count">{{ leafOptions.length }} 个细分</text></view>
+          <view class="card-heading"><text class="card-title">选择分类</text><text class="category-count">长按分类可删除</text></view>
           <scroll-view class="root-scroll" direction="horizontal" :show-scrollbar="false">
             <view class="root-row">
-              <view v-for="item in rootCategories" :key="item.id" class="root-chip" :class="{ active: selectedRootId == item.id }" @click="selectRoot(item.id)">
+              <view v-for="item in rootCategories" :key="item.id" class="root-chip" :class="{ active: selectedRootId == item.id }" @click="selectRoot(item.id)" @longpress="confirmDeleteCategory(item)">
                 <text class="root-chip-text" :class="{ active: selectedRootId == item.id }">{{ item.name }}</text>
               </view>
+              <view class="root-chip root-chip-add" hover-class="root-chip-add-active" @click="openCategoryEditor(0)"><text class="root-chip-add-text">＋ 一级</text></view>
             </view>
           </scroll-view>
           <view class="category-grid">
-            <view v-for="item in leafOptions" :key="item.id" class="category-item" @click="selectedCategoryId = item.id">
+            <view v-for="item in leafOptions" :key="item.id" class="category-item" @click="selectedCategoryId = item.id" @longpress="confirmDeleteCategory(item)">
               <view class="category-icon" :style="{ backgroundColor: selectedCategoryId == item.id ? item.color : item.color + '18' }">
                 <text class="category-icon-text" :style="{ color: selectedCategoryId == item.id ? '#FFFFFF' : item.color }">{{ item.icon }}</text>
               </view>
               <text class="category-name" :class="{ selected: selectedCategoryId == item.id }">{{ item.name }}</text>
             </view>
+            <view class="category-item" hover-class="category-add-active" @click="openCategoryEditor(1)">
+              <view class="category-icon category-icon-add"><text class="category-add-icon">＋</text></view>
+              <text class="category-name">新增二级</text>
+            </view>
           </view>
-          <view v-if="leafOptions.length == 0" class="category-empty"><text class="category-empty-text">暂无分类，请先到“我的-分类管理”添加</text></view>
+          <view v-if="leafOptions.length == 0" class="category-empty"><text class="category-empty-text">点击“＋ 一级”或“新增二级”添加分类</text></view>
         </view>
 
         <view v-else class="form-card transfer-card">
@@ -65,29 +70,35 @@
         <text class="note-label">备注</text>
         <input v-model="note" class="note-input" type="text" placeholder="写点什么（选填）" placeholder-class="note-placeholder" :maxlength="50" />
       </view>
-      <scroll-view class="chips-scroll" direction="horizontal" :show-scrollbar="false">
-        <view class="chips-row">
-          <picker mode="date" :value="occurredDate" @change="changeDate">
-            <view class="chip"><text class="chip-text">{{ occurredDate }}</text></view>
-          </picker>
-          <picker mode="time" :value="occurredTime" @change="changeTime">
-            <view class="chip"><text class="chip-text">{{ occurredTime }}</text></view>
-          </picker>
-          <picker v-if="mode != 'transfer'" :range="accountLabels" :value="accountIndex" @change="changeAccount">
-            <view class="chip"><text class="chip-text">{{ currentAccountLabel }}</text></view>
-          </picker>
-          <view v-if="mode != 'transfer'" class="chip chip-static"><text class="chip-text">{{ selectedCategoryName }}</text></view>
-          <view v-if="recordId > 0" class="chip chip-danger" @click="removeRecord"><text class="chip-danger-text">删除</text></view>
-        </view>
-      </scroll-view>
+      <view class="chips-row">
+        <picker mode="multiSelector" :range="dateTimeRange" :value="dateTimeValue" @columnchange="changeDateTimeColumn" @change="changeDateTime">
+          <view class="chip"><text class="chip-text">{{ occurredDate }} {{ occurredTime }}</text></view>
+        </picker>
+        <picker v-if="mode != 'transfer'" :range="accountLabels" :value="accountIndex" @change="changeAccount">
+          <view class="chip"><text class="chip-text">{{ currentAccountLabel }}</text></view>
+        </picker>
+        <view v-if="mode != 'transfer'" class="chip chip-static"><text class="chip-text">{{ selectedCategoryName }}</text></view>
+        <view v-if="recordId > 0" class="chip chip-danger" @click="removeRecord"><text class="chip-danger-text">删除</text></view>
+      </view>
       <ledger-keyboard :value="expression" @update="onExpressionUpdate" @done="save"></ledger-keyboard>
+    </view>
+
+    <view v-if="showCategoryEditor" class="category-mask" @click="closeCategoryEditor"></view>
+    <view v-if="showCategoryEditor" class="category-sheet">
+      <view class="category-sheet-head">
+        <text class="category-sheet-title">{{ categoryLevel == 0 ? '新增一级分类' : '新增二级分类' }}</text>
+        <text class="category-sheet-close" @click="closeCategoryEditor">×</text>
+      </view>
+      <text v-if="categoryLevel == 1" class="category-parent">所属一级：{{ categoryParentName }}</text>
+      <input v-model="categoryName" class="category-name-input" type="text" placeholder="分类名称，最多 6 个字" placeholder-class="category-name-placeholder" :maxlength="6" />
+      <button class="category-save" hover-class="category-save-active" @click="createCategory"><text class="category-save-text">添加分类</text></button>
     </view>
   </view>
 </template>
 
 <script setup lang="ts">
-  import { deleteRecord, getCategories, getLeafAccounts, getRecord, initDatabase, saveRecord, saveTransfer } from '@/common/ledger/database'
-  import { currentDate, currentTime, evaluateExpression, formatMoney } from '@/common/ledger/model'
+  import { addCategory, deleteCategory, deleteRecord, getCategories, getLeafAccounts, getRecord, initDatabase, saveRecord, saveTransfer } from '@/common/ledger/database'
+  import { CATEGORY_COLORS, currentDate, currentTime, evaluateExpression, formatMoney } from '@/common/ledger/model'
   import type { Account, Category, LedgerRecord, RecordType, Transfer } from '@/common/ledger/model'
 
   const accounts = ref<Account[]>([])
@@ -102,10 +113,28 @@
   const expression = ref('')
   const occurredDate = ref(currentDate())
   const occurredTime = ref(currentTime())
+  const dateTimeYears: string[] = []
+  const dateTimeMonths: string[] = []
+  const dateTimeHours: string[] = []
+  const dateTimeMinutes: string[] = []
+  const dateTimeDays = ref<string[]>([])
+  const dateTimeValue = ref<number[]>([0, 0, 0, 0, 0])
+  const currentYear = new Date().getFullYear()
+  for (let year = 1970; year <= currentYear + 10; year++) dateTimeYears.push(`${year}`)
+  for (let month = 1; month <= 12; month++) dateTimeMonths.push(month < 10 ? `0${month}` : `${month}`)
+  for (let hour = 0; hour < 24; hour++) dateTimeHours.push(hour < 10 ? `0${hour}` : `${hour}`)
+  for (let minute = 0; minute < 60; minute++) dateTimeMinutes.push(minute < 10 ? `0${minute}` : `${minute}`)
+  const dateTimeRange = computed((): string[][] => [dateTimeYears, dateTimeMonths, dateTimeDays.value, dateTimeHours, dateTimeMinutes])
   const accountIndex = ref(0)
   const presetAccountId = ref(0)
   const note = ref('')
   const isSaving = ref(false)
+  const showCategoryEditor = ref(false)
+  const categoryLevel = ref(0)
+  const categoryParentId = ref(0)
+  const categoryParentName = ref('')
+  const categoryName = ref('')
+  const isCategorySaving = ref(false)
 
   const accountNames = computed((): string[] => {
     const result: string[] = []
@@ -202,6 +231,7 @@
         expression.value = (record.amount / 100).toFixed(2)
         occurredDate.value = record.occurredAt.substring(0, 10)
         occurredTime.value = record.occurredAt.length >= 16 ? record.occurredAt.substring(11, 16) : currentTime()
+        syncDateTimePicker()
         note.value = record.note
         let accountFound = false
         for (let i = 0; i < accounts.value.length; i++) {
@@ -259,6 +289,114 @@
     selectedCategoryId.value = firstLeafId
   }
 
+  async function reloadCategories(): Promise<void> {
+    const expense = await getCategories('expense')
+    const income = await getCategories('income')
+    categories.value = expense.concat(income)
+  }
+
+  function openCategoryEditor(level: number): void {
+    categoryLevel.value = level
+    categoryParentId.value = 0
+    categoryParentName.value = ''
+    if (level == 1) {
+      const roots = rootCategories.value
+      for (let i = 0; i < roots.length; i++) {
+        if (roots[i].id == selectedRootId.value) {
+          categoryParentId.value = roots[i].id
+          categoryParentName.value = roots[i].name
+          break
+        }
+      }
+      if (categoryParentId.value == 0) {
+        uni.showToast({ title: '请先新增或选择一个一级分类', icon: 'none' })
+        return
+      }
+    }
+    categoryName.value = ''
+    showCategoryEditor.value = true
+  }
+
+  function closeCategoryEditor(): void {
+    showCategoryEditor.value = false
+  }
+
+  async function createCategory(): Promise<void> {
+    if (isCategorySaving.value) return
+    const name = categoryName.value.trim()
+    if (name.length == 0) {
+      uni.showToast({ title: '请输入分类名称', icon: 'none' })
+      return
+    }
+    for (let i = 0; i < categories.value.length; i++) {
+      const item = categories.value[i]
+      if (item.id > 0 && item.name == name && item.type == currentType.value) {
+        uni.showToast({ title: '该分类已存在', icon: 'none' })
+        return
+      }
+    }
+    const parentId = categoryLevel.value == 1 ? categoryParentId.value : 0
+    let color = CATEGORY_COLORS[(categories.value.length + 1) % CATEGORY_COLORS.length]
+    if (parentId > 0) {
+      for (let i = 0; i < rootCategories.value.length; i++) {
+        if (rootCategories.value[i].id == parentId) color = rootCategories.value[i].color
+      }
+    }
+    isCategorySaving.value = true
+    try {
+      await addCategory(name, currentType.value, color, parentId)
+      await reloadCategories()
+      let added: Category | null = null
+      for (let i = 0; i < categories.value.length; i++) {
+        const item = categories.value[i]
+        if (item.name == name && item.type == currentType.value && item.parentId == parentId) added = item
+      }
+      if (added != null) {
+        selectedRootId.value = parentId == 0 ? added.id : parentId
+        selectedCategoryId.value = added.id
+      }
+      closeCategoryEditor()
+      uni.showToast({ title: '分类已添加', icon: 'success' })
+    } catch (error) {
+      console.error('添加分类失败', error)
+      uni.showToast({ title: '添加失败，请重试', icon: 'none' })
+    } finally {
+      isCategorySaving.value = false
+    }
+  }
+
+  function confirmDeleteCategory(item: Category): void {
+    if (item.id <= 0) return
+    const isRoot = item.parentId == 0
+    uni.showModal({
+      title: '删除分类',
+      content: isRoot ? `确定删除「${item.name}」及其下全部二级分类吗？已有账单会保留。` : `确定删除「${item.name}」吗？已有账单会保留。`,
+      confirmColor: '#EF6A75',
+      success: async (result) => {
+        if (!result.confirm) return
+        try {
+          await deleteCategory(item.id)
+          await reloadCategories()
+          if (selectedRootId.value == item.id) {
+            const roots = rootCategories.value
+            if (roots.length > 0) {
+              selectRoot(roots[0].id)
+            } else {
+              selectedRootId.value = 0
+              selectedCategoryId.value = 0
+            }
+          } else if (selectedCategoryId.value == item.id) {
+            selectRoot(selectedRootId.value)
+          }
+          uni.showToast({ title: '已删除', icon: 'success' })
+        } catch (error) {
+          console.error('删除分类失败', error)
+          uni.showToast({ title: '删除失败', icon: 'none' })
+        }
+      }
+    })
+  }
+
   function changeType(type: 'expense' | 'income' | 'transfer'): void {
     if (mode.value == type) return
     mode.value = type
@@ -282,12 +420,50 @@
     expression.value = value
   }
 
-  function changeDate(event: UniPickerChangeEvent): void {
-    occurredDate.value = (event.detail.value as string).replace('/', '-')
+  function updateDayOptions(year: number, month: number): void {
+    const count = new Date(year, month, 0).getDate()
+    const days: string[] = []
+    for (let day = 1; day <= count; day++) days.push(day < 10 ? `0${day}` : `${day}`)
+    dateTimeDays.value = days
   }
 
-  function changeTime(event: UniPickerChangeEvent): void {
-    occurredTime.value = event.detail.value as string
+  function syncDateTimePicker(): void {
+    let year = Number(occurredDate.value.substring(0, 4))
+    let yearIndex = dateTimeYears.indexOf(`${year}`)
+    if (yearIndex < 0) {
+      yearIndex = dateTimeYears.indexOf(`${currentYear}`)
+      year = currentYear
+    }
+    const month = Math.max(1, Math.min(12, Number(occurredDate.value.substring(5, 7))))
+    updateDayOptions(year, month)
+    const day = Math.max(1, Math.min(dateTimeDays.value.length, Number(occurredDate.value.substring(8, 10))))
+    const hour = Math.max(0, Math.min(23, Number(occurredTime.value.substring(0, 2))))
+    const minute = Math.max(0, Math.min(59, Number(occurredTime.value.substring(3, 5))))
+    dateTimeValue.value = [yearIndex, month - 1, day - 1, hour, minute]
+  }
+
+  function changeDateTimeColumn(event: UniPickerColumnChangeEvent): void {
+    const indexes = dateTimeValue.value.slice()
+    indexes[event.detail.column] = event.detail.value
+    if (event.detail.column == 0 || event.detail.column == 1) {
+      const year = Number(dateTimeYears[indexes[0]])
+      const month = Number(dateTimeMonths[indexes[1]])
+      updateDayOptions(year, month)
+      if (indexes[2] >= dateTimeDays.value.length) indexes[2] = dateTimeDays.value.length - 1
+    }
+    dateTimeValue.value = indexes
+  }
+
+  function changeDateTime(event: UniPickerChangeEvent): void {
+    const indexes = event.detail.value as number[]
+    if (indexes.length < 5) return
+    const year = Number(dateTimeYears[indexes[0]])
+    const month = Number(dateTimeMonths[indexes[1]])
+    updateDayOptions(year, month)
+    const dayIndex = Math.min(indexes[2], dateTimeDays.value.length - 1)
+    occurredDate.value = `${dateTimeYears[indexes[0]]}-${dateTimeMonths[indexes[1]]}-${dateTimeDays.value[dayIndex]}`
+    occurredTime.value = `${dateTimeHours[indexes[3]]}:${dateTimeMinutes[indexes[4]]}`
+    dateTimeValue.value = [indexes[0], indexes[1], dayIndex, indexes[3], indexes[4]]
   }
 
   function changeAccount(event: UniPickerChangeEvent): void {
@@ -427,6 +603,7 @@
     if (date != null && date.length == 10) occurredDate.value = date
     const accountId = options['accountId']
     if (accountId != null) presetAccountId.value = Number(accountId)
+    syncDateTimePicker()
     loadPage()
   })
 </script>
@@ -459,12 +636,18 @@
   .root-chip.active { background-color: #6C63FF; }
   .root-chip-text { color: #70738A; font-size: 12px; }
   .root-chip-text.active { color: #FFFFFF; font-weight: 600; }
+  .root-chip-add { background-color: #EFEEFF; }
+  .root-chip-add-active { background-color: #E3E0FF; }
+  .root-chip-add-text { color: #625BD0; font-size: 12px; font-weight: 600; }
   .category-grid { flex-direction: row; flex-wrap: wrap; margin-top: 4px; }
   .category-item { width: 20%; align-items: center; padding: 8px 0; }
   .category-icon { width: 38px; height: 38px; border-radius: 12px; align-items: center; justify-content: center; }
   .category-icon-text { font-size: 14px; font-weight: 600; }
   .category-name { color: #777A8D; font-size: 10px; margin-top: 5px; }
   .category-name.selected { color: #5048C9; font-weight: 600; }
+  .category-icon-add { border-width: 1px; border-style: dashed; border-color: #B9B5E7; background-color: #F8F7FF; }
+  .category-add-icon { color: #6C63FF; font-size: 20px; }
+  .category-add-active { background-color: #F8F7FF; }
   .category-empty { padding: 22px 0; align-items: center; }
   .category-empty-text { color: #9295A5; font-size: 12px; }
   .transfer-card { padding: 18px; }
@@ -481,11 +664,21 @@
   .note-label { width: 40px; color: #8B8D9E; font-size: 13px; }
   .note-input { flex: 1; height: 36px; color: #303143; font-size: 14px; }
   .note-placeholder { color: #B3B5C0; }
-  .chips-scroll { margin-bottom: 4px; }
-  .chips-row { flex-direction: row; padding: 0 16px 6px 16px; }
-  .chip { padding: 6px 12px; margin-right: 8px; border-radius: 20px; background-color: #F4F4F9; }
+  .chips-row { flex-direction: row; flex-wrap: wrap; padding: 0 16px 2px 16px; }
+  .chip { padding: 6px 12px; margin-right: 8px; margin-bottom: 6px; border-radius: 20px; background-color: #F4F4F9; }
   .chip-static { background-color: #EFEEFF; }
   .chip-text { color: #55576B; font-size: 12px; }
   .chip-danger { background-color: #FDEEEF; }
   .chip-danger-text { color: #E3616C; font-size: 12px; }
+  .category-mask { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: #00000055; z-index: 20; }
+  .category-sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 21; padding: 20px 18px calc(20px + var(--uni-safe-area-inset-bottom)) 18px; border-top-left-radius: 24px; border-top-right-radius: 24px; background-color: #FFFFFF; }
+  .category-sheet-head { flex-direction: row; align-items: center; justify-content: space-between; }
+  .category-sheet-title { color: #2C2D3E; font-size: 17px; font-weight: 600; }
+  .category-sheet-close { color: #B1B3BE; font-size: 26px; line-height: 26px; padding: 0 4px; }
+  .category-parent { color: #777A8D; font-size: 12px; margin-top: 16px; }
+  .category-name-input { height: 48px; margin-top: 16px; padding: 0 14px; border-radius: 13px; background-color: #F6F6FA; color: #303143; font-size: 15px; }
+  .category-name-placeholder { color: #B3B5C0; }
+  .category-save { height: 48px; line-height: 48px; padding: 0; margin-top: 20px; border-radius: 15px; background-color: #6C63FF; }
+  .category-save-active { background-color: #584FD8; }
+  .category-save-text { color: #FFFFFF; font-size: 15px; font-weight: 600; line-height: 48px; }
 </style>

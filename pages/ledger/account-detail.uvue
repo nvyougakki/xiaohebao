@@ -84,9 +84,9 @@
       <text class="field-label">{{ editingBalance ? '新的余额' : '账户余额' }}</text>
       <view class="field-box">
         <text class="field-currency">¥</text>
-        <input v-model="balanceInput" class="field-input balance-input" type="digit" placeholder="0.00" placeholder-class="field-placeholder" :maxlength="12" />
+        <input v-model="balanceInput" class="field-input balance-input" type="text" placeholder="0.00" placeholder-class="field-placeholder" :maxlength="12" />
       </view>
-      <text class="field-hint">余额有变动时，可选择是否把差额记录成一笔收支</text>
+      <text class="field-hint">支持负数，例如信用卡欠款输入 -2000.00。余额有变动时，可选择是否把差额记录成一笔收支</text>
 
       <button class="sheet-save" hover-class="sheet-save-active" @click="submitEditor"><text class="sheet-save-text">保存</text></button>
       <button v-if="!editingBalance" class="sheet-delete" @click="removeAccount"><text class="sheet-delete-text">删除账户</text></button>
