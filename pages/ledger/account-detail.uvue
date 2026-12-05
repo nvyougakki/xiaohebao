@@ -63,7 +63,7 @@
     </scroll-view>
 
     <view v-if="showEditor" class="mask" @click="closeEditor"></view>
-    <view v-if="showEditor" class="sheet">
+    <view v-if="showEditor" class="sheet" :style="{ transform: 'translateY(-' + keyboardHeight + 'px)' }">
       <view class="sheet-head">
         <text class="sheet-title">{{ editingBalance ? '修改余额' : '账户设置' }}</text>
         <text class="sheet-close" @click="closeEditor">×</text>
@@ -72,7 +72,7 @@
       <template v-if="!editingBalance">
         <text class="field-label">账户名称</text>
         <view class="field-box">
-          <input v-model="nameText" class="field-input" type="text" placeholder="账户名称" placeholder-class="field-placeholder" :maxlength="8" />
+          <input v-model="nameText" class="field-input" type="text" placeholder="账户名称" placeholder-class="field-placeholder" :maxlength="8" :adjust-position="false" @keyboardheightchange="onKeyboardHeightChange" />
         </view>
 
         <text class="field-label">所属一级账户</text>
@@ -84,9 +84,17 @@
       <text class="field-label">{{ editingBalance ? '新的余额' : '账户余额' }}</text>
       <view class="field-box">
         <text class="field-currency">¥</text>
-        <input v-model="balanceInput" class="field-input balance-input" type="text" placeholder="0.00" placeholder-class="field-placeholder" :maxlength="12" />
+        <input v-model="balanceInput" class="field-input balance-input" type="text" placeholder="0.00" placeholder-class="field-placeholder" :maxlength="12" :adjust-position="false" @keyboardheightchange="onKeyboardHeightChange" />
       </view>
-      <text class="field-hint">支持负数，例如信用卡欠款输入 -2000.00。余额有变动时，可选择是否把差额记录成一笔收支</text>
+      <text class="field-hint">支持负数，例如信用卡欠款输入 -2000.00</text>
+
+      <view class="record-option" @click="recordBalanceChange = !recordBalanceChange">
+        <view class="record-checkbox" :class="{ checked: recordBalanceChange }"><text v-if="recordBalanceChange" class="record-check">✓</text></view>
+        <view class="record-copy">
+          <text class="record-title">记录余额变动为账单</text>
+          <text class="record-desc">取消选中则仅修改余额，不生成收支记录</text>
+        </view>
+      </view>
 
       <button class="sheet-save" hover-class="sheet-save-active" @click="submitEditor"><text class="sheet-save-text">保存</text></button>
       <button v-if="!editingBalance" class="sheet-delete" @click="removeAccount"><text class="sheet-delete-text">删除账户</text></button>
@@ -113,6 +121,8 @@
   const balanceInput = ref('')
   const parentGroupIndex = ref(0)
   const groupAccounts = ref<Account[]>([])
+  const recordBalanceChange = ref(true)
+  const keyboardHeight = ref(0)
 
   const groupNames = computed((): string[] => {
     const result: string[] = []
@@ -214,6 +224,8 @@
     editingBalance.value = true
     nameText.value = account.value.name
     balanceInput.value = formatMoney(account.value.balance)
+    recordBalanceChange.value = true
+    keyboardHeight.value = 0
     showEditor.value = true
   }
 
@@ -221,6 +233,8 @@
     editingBalance.value = false
     nameText.value = account.value.name
     balanceInput.value = formatMoney(account.value.balance)
+    recordBalanceChange.value = true
+    keyboardHeight.value = 0
     // 找到当前账户所属的一级账户
     const currentParentId = account.value.parentId ?? 0
     parentGroupIndex.value = 0
@@ -238,7 +252,12 @@
   }
 
   function closeEditor(): void {
+    keyboardHeight.value = 0
     showEditor.value = false
+  }
+
+  function onKeyboardHeightChange(event: UniInputKeyboardHeightChangeEvent): void {
+    keyboardHeight.value = Math.max(0, event.detail.height)
   }
 
   async function submitEditor(): Promise<void> {
@@ -288,25 +307,15 @@
       uni.showToast({ title: '已保存', icon: 'success' })
       return
     }
-    const diff = cents - account.value.balance
-    const diffType = diff > 0 ? '收入' : '支出'
-    uni.showModal({
-      title: `余额变动 ¥${formatMoney(Math.abs(diff))}`,
-      content: `是否把这次变动记录为一笔${diffType}？\n选择“仅改余额”则只更新余额，不生成账单。`,
-      confirmText: '记录账单',
-      cancelText: '仅改余额',
-      success: async (result) => {
-        try {
-          await setAccountBalance(accountId.value, cents, result.confirm)
-          closeEditor()
-          await loadData()
-          uni.showToast({ title: result.confirm ? '已记录账单' : '余额已更新', icon: 'success' })
-        } catch (error) {
-          console.error('更新余额失败', error)
-          uni.showToast({ title: '保存失败，请重试', icon: 'none' })
-        }
-      }
-    })
+    try {
+      await setAccountBalance(accountId.value, cents, recordBalanceChange.value)
+      closeEditor()
+      await loadData()
+      uni.showToast({ title: recordBalanceChange.value ? '已记录账单' : '余额已更新', icon: 'success' })
+    } catch (error) {
+      console.error('更新余额失败', error)
+      uni.showToast({ title: '保存失败，请重试', icon: 'none' })
+    }
   }
 
   function removeAccount(): void {
@@ -445,7 +454,14 @@
   .field-placeholder { color: #B3B5C0; }
   .balance-input { font-size: 20px; font-weight: 600; }
   .field-hint { color: #AFB1BE; font-size: 10px; margin-top: 8px; }
-  .sheet-save { height: 48px; line-height: 48px; padding: 0; margin-top: 20px; border-radius: 15px; background-color: #6C63FF; }
+  .record-option { flex-direction: row; align-items: center; margin-top: 14px; padding: 12px; border-radius: 13px; background-color: #F8F8FC; }
+  .record-checkbox { width: 20px; height: 20px; border-radius: 6px; border-width: 1px; border-style: solid; border-color: #C6C7D2; align-items: center; justify-content: center; background-color: #FFFFFF; }
+  .record-checkbox.checked { border-color: #6C63FF; background-color: #6C63FF; }
+  .record-check { color: #FFFFFF; font-size: 13px; font-weight: 600; line-height: 18px; }
+  .record-copy { flex: 1; margin-left: 10px; }
+  .record-title { color: #3A3B4D; font-size: 13px; }
+  .record-desc { color: #9295A5; font-size: 10px; margin-top: 4px; }
+  .sheet-save { height: 48px; line-height: 48px; padding: 0; margin-top: 16px; border-radius: 15px; background-color: #6C63FF; }
   .sheet-save-active { background-color: #584FD8; }
   .sheet-save-text { color: #FFFFFF; font-size: 15px; font-weight: 600; line-height: 48px; }
   .sheet-delete { height: 42px; line-height: 42px; padding: 0; margin-top: 8px; background-color: transparent; }
