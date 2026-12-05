@@ -22,6 +22,7 @@ export interface Category {
   color: string
   isDefault: boolean
   parentId: number
+  sortOrder: number
 }
 
 export interface CategorySeed {

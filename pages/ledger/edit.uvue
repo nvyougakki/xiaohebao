@@ -192,12 +192,11 @@
     const list = categories.value
     for (let i = 0; i < list.length; i++) {
       const item = list[i]
-      if (item.type != currentType.value) continue
-      if (item.id == selectedRootId.value) {
-        result.push(item)
-      } else if (item.parentId == selectedRootId.value) {
-        result.push(item)
-      }
+      if (item.type == currentType.value && item.id == selectedRootId.value) result.push(item)
+    }
+    for (let i = 0; i < list.length; i++) {
+      const item = list[i]
+      if (item.type == currentType.value && item.parentId == selectedRootId.value) result.push(item)
     }
     return result
   })
@@ -248,7 +247,7 @@
           if (item.type == record.type && item.name == record.category) found = item
         }
         if (found == null) {
-          const snapshot: Category = { id: -1, name: record.category, type: record.type, icon: record.icon, color: record.color, isDefault: false, parentId: 0 }
+          const snapshot: Category = { id: -1, name: record.category, type: record.type, icon: record.icon, color: record.color, isDefault: false, parentId: 0, sortOrder: 0 }
           categories.value.push(snapshot)
           selectedRootId.value = -1
           selectedCategoryId.value = -1
@@ -630,9 +629,9 @@
   .card-heading { flex-direction: row; align-items: center; justify-content: space-between; }
   .card-title { color: #323346; font-size: 15px; font-weight: 600; }
   .category-count { color: #A0A2B0; font-size: 11px; }
-  .root-scroll { margin-top: 12px; }
-  .root-row { flex-direction: row; padding: 2px 0; }
-  .root-chip { padding: 7px 14px; margin-right: 8px; border-radius: 12px; background-color: #F4F4F9; }
+  .root-scroll { width: 100%; flex-direction: row; margin-top: 12px; }
+  .root-row { flex-direction: row; align-self: flex-start; padding: 2px 0; }
+  .root-chip { flex-shrink: 0; padding: 7px 14px; margin-right: 8px; border-radius: 12px; background-color: #F4F4F9; }
   .root-chip.active { background-color: #6C63FF; }
   .root-chip-text { color: #70738A; font-size: 12px; }
   .root-chip-text.active { color: #FFFFFF; font-weight: 600; }

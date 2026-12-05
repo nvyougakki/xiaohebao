@@ -27,6 +27,8 @@
 					v-if="handleModeEnabled"
 					class="drag-cell-handle"
 					:class="getHandleClass(index)"
+					@click.stop
+					@longpress.stop
 					<!-- #ifdef WEB -->
 					@pointerdown.stop="onHandleTouchStart($event, index)"
 					@pointerup.stop="onHandleTouchEnd($event, index)"
@@ -346,6 +348,10 @@
 		handleMode: {
 			type: Boolean,
 			default: false
+		},
+		handlePosition: {
+			type: String,
+			default: 'right'
 		}
 	})
 
@@ -1093,10 +1099,11 @@
 	}
 
 	const getHandleClass = (index : number) : string => {
+		const positionClass = props.handlePosition == 'left' ? 'drag-cell-handle-left' : ''
 		if (handleModeEnabled.value == true && dragging.value == true && activeIndex.value == index) {
-			return 'drag-cell-handle-active'
+			return `${positionClass} drag-cell-handle-active`
 		}
-		return ''
+		return positionClass
 	}
 
 	const getItemStyle = (index : number) : string => {
@@ -1249,6 +1256,12 @@
 		/* #ifdef WEB */
 		cursor: grab;
 		/* #endif */
+	}
+
+	.drag-cell-handle-left {
+		left: 0;
+		right: auto;
+		align-items: flex-start;
 	}
 
 	.drag-cell-handle-active {

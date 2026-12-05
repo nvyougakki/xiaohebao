@@ -46,6 +46,10 @@
 
         <view class="rank-card">
           <view class="section-heading"><text class="section-title">{{ selectedType == 'expense' ? '支出构成' : '收入来源' }}</text><text class="section-caption">{{ categoryStats.length }} 个分类</text></view>
+          <view v-if="selectedType == 'expense'" class="category-level-switch">
+            <view class="category-level-item" :class="{ active: expenseCategoryLevel == 'root' }" @click="expenseCategoryLevel = 'root'"><text class="category-level-text" :class="{ active: expenseCategoryLevel == 'root' }">一级分类</text></view>
+            <view class="category-level-item" :class="{ active: expenseCategoryLevel == 'leaf' }" @click="expenseCategoryLevel = 'leaf'"><text class="category-level-text" :class="{ active: expenseCategoryLevel == 'leaf' }">二级分类</text></view>
+          </view>
           <view v-if="categoryStats.length > 0" class="rank-list">
             <view v-for="(item, index) in categoryStats" :key="item.name" class="rank-item">
               <view class="rank-top">
@@ -101,11 +105,12 @@
 </template>
 
 <script setup lang="ts">
-  import { getYearRecords, initDatabase } from '@/common/ledger/database'
+  import { getCategories, getYearRecords, initDatabase } from '@/common/ledger/database'
   import { currentDate, currentMonth, currentYear, dateLabel, formatMoney, monthTitle, pad2, shiftMonth, summarize } from '@/common/ledger/model'
-  import type { LedgerRecord, RecordType } from '@/common/ledger/model'
+  import type { Category, LedgerRecord, RecordType } from '@/common/ledger/model'
 
   type CategoryStat = { name: string, color: string, amount: number, percent: number }
+  type CategoryTarget = { name: string, color: string }
   type BarItem = { key: string, label: string, amount: number, height: number }
   type DayGroup = { date: string, title: string, total: string, records: LedgerRecord[] }
 
@@ -113,7 +118,9 @@
   const selectedMonth = ref(currentMonth())
   const selectedYear = ref(currentYear())
   const selectedType = ref<RecordType>('expense')
+  const expenseCategoryLevel = ref<'root' | 'leaf'>('leaf')
   const records = ref<LedgerRecord[]>([])
+  const expenseCategories = ref<Category[]>([])
   const keyword = ref('')
 
   const pickerFields = computed((): string => unit.value == 'month' ? 'month' : 'year')
@@ -159,17 +166,43 @@
     if (selectedMonth.value == currentMonth()) days = new Date().getDate()
     return formatMoney(days > 0 ? Math.round(total.value / days) : 0)
   })
+  function expenseRootTarget(record: LedgerRecord): CategoryTarget {
+    let matched: Category | null = null
+    const list = expenseCategories.value
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].name == record.category) {
+        matched = list[i]
+        break
+      }
+    }
+    if (matched == null) return { name: record.category, color: record.color }
+    if (matched.parentId == 0) return { name: matched.name, color: matched.color }
+    for (let i = 0; i < list.length; i++) {
+      const item = list[i]
+      if (item.id == matched.parentId && item.parentId == 0) return { name: item.name, color: item.color }
+    }
+    return { name: record.category, color: record.color }
+  }
+
   const categoryStats = computed((): CategoryStat[] => {
     const result: CategoryStat[] = []
     const list = selectedRecords.value
+    const groupByRoot = selectedType.value == 'expense' && expenseCategoryLevel.value == 'root'
     for (let i = 0; i < list.length; i++) {
       const record = list[i]
+      let name = record.category
+      let color = record.color
+      if (groupByRoot) {
+        const target = expenseRootTarget(record)
+        name = target.name
+        color = target.color
+      }
       let stat: CategoryStat | null = null
       for (let j = 0; j < result.length; j++) {
-        if (result[j].name == record.category) stat = result[j]
+        if (result[j].name == name) stat = result[j]
       }
       if (stat == null) {
-        stat = { name: record.category, color: record.color, amount: 0, percent: 0 }
+        stat = { name: name, color: color, amount: 0, percent: 0 }
         result.push(stat)
       }
       stat.amount += record.amount
@@ -282,6 +315,7 @@
     try {
       await initDatabase()
       records.value = await getYearRecords(selectedYear.value)
+      expenseCategories.value = await getCategories('expense')
     } catch (error) {
       console.error('读取统计数据失败', error)
       uni.showToast({ title: '统计数据读取失败', icon: 'none' })
@@ -379,6 +413,11 @@
   .chart-empty { padding: 10px 0 0 0; align-items: center; }
   .chart-empty-text { color: #AFB1BE; font-size: 11px; }
   .rank-card { margin-top: 13px; padding: 17px; border-radius: 20px; background-color: #FFFFFF; }
+  .category-level-switch { flex-direction: row; padding: 3px; margin-top: 12px; border-radius: 11px; background-color: #F0F0F6; }
+  .category-level-item { flex: 1; height: 28px; border-radius: 8px; align-items: center; justify-content: center; }
+  .category-level-item.active { background-color: #FFFFFF; }
+  .category-level-text { color: #9295A5; font-size: 11px; }
+  .category-level-text.active { color: #5D55D8; font-weight: 600; }
   .rank-list { margin-top: 6px; }
   .rank-item { margin-top: 16px; }
   .rank-top { flex-direction: row; justify-content: space-between; align-items: center; }

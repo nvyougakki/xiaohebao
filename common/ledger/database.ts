@@ -176,6 +176,7 @@ async function openDatabase(): Promise<void> {
       color TEXT NOT NULL,
       is_default INTEGER NOT NULL DEFAULT 0,
       parent_id INTEGER NOT NULL DEFAULT 0,
+      sort_order INTEGER NOT NULL DEFAULT 0,
       UNIQUE(name, type)
     );
     CREATE TABLE IF NOT EXISTS ledger_accounts (
@@ -219,6 +220,11 @@ async function openDatabase(): Promise<void> {
     // 字段已存在，忽略
   }
   try {
+    database.exec('ALTER TABLE ledger_categories ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0')
+  } catch (error) {
+    // 字段已存在，忽略
+  }
+  try {
     database.exec('ALTER TABLE ledger_accounts ADD COLUMN parent_id INTEGER NOT NULL DEFAULT 0')
   } catch (error) {
     // 字段已存在，忽略
@@ -228,7 +234,35 @@ async function openDatabase(): Promise<void> {
   } catch (error) {
     // 字段已存在，忽略
   }
+  migrateCategorySortOrder()
   seedDefaults()
+}
+
+function migrateCategorySortOrder(): void {
+  const migrated: any = database.prepare("SELECT value FROM ledger_meta WHERE key = 'category_sort_v1'").get()
+  if (migrated != null) return
+  const rows = database.prepare('SELECT id, type, parent_id FROM ledger_categories ORDER BY type ASC, parent_id ASC, is_default DESC, id ASC').all() as Array<any>
+  database.exec('BEGIN')
+  try {
+    const update = database.prepare('UPDATE ledger_categories SET sort_order = ? WHERE id = ?')
+    let groupKey = ''
+    let order = 0
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i]
+      const nextGroupKey = `${row['type']}:${row['parent_id']}`
+      if (nextGroupKey != groupKey) {
+        groupKey = nextGroupKey
+        order = 0
+      }
+      update.run(order, Number(row['id']))
+      order++
+    }
+    database.prepare("INSERT INTO ledger_meta (key, value) VALUES ('category_sort_v1', '1')").run()
+    database.exec('COMMIT')
+  } catch (error) {
+    database.exec('ROLLBACK')
+    throw error
+  }
 }
 
 function seedDefaults(): void {
@@ -313,17 +347,19 @@ function seedAccountsOnce(): void {
 
 // 写入内置的两级分类，已存在的名称会被跳过，可反复调用
 function seedCategoryTree(): void {
-  const insertRoot = database.prepare('INSERT OR IGNORE INTO ledger_categories (name, type, icon, color, is_default, parent_id) VALUES (?, ?, ?, ?, 1, 0)')
+  const insertRoot = database.prepare(`INSERT OR IGNORE INTO ledger_categories (name, type, icon, color, is_default, parent_id, sort_order)
+    VALUES (?, ?, ?, ?, 1, 0, (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM ledger_categories WHERE type = ? AND parent_id = 0))`)
   const findId = database.prepare('SELECT id FROM ledger_categories WHERE name = ? AND type = ?')
-  const insertChild = database.prepare('INSERT OR IGNORE INTO ledger_categories (name, type, icon, color, is_default, parent_id) VALUES (?, ?, ?, ?, 1, ?)')
+  const insertChild = database.prepare(`INSERT OR IGNORE INTO ledger_categories (name, type, icon, color, is_default, parent_id, sort_order)
+    VALUES (?, ?, ?, ?, 1, ?, (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM ledger_categories WHERE type = ? AND parent_id = ?))`)
   for (let i = 0; i < DEFAULT_CATEGORY_TREE.length; i++) {
     const item = DEFAULT_CATEGORY_TREE[i]
-    insertRoot.run(item.name, item.type, item.icon, item.color)
+    insertRoot.run(item.name, item.type, item.icon, item.color, item.type)
     const row: any = findId.get(item.name, item.type)
     const parentId = row == null ? 0 : Number(row['id'])
     for (let j = 0; j < item.children.length; j++) {
       const child = item.children[j]
-      insertChild.run(child.name, child.type, child.icon, child.color, parentId)
+      insertChild.run(child.name, child.type, child.icon, child.color, parentId, child.type, parentId)
     }
   }
 }
@@ -543,7 +579,7 @@ function findRecordSync(id: number): LedgerRecord | null {
 
 export async function getCategories(type: RecordType): Promise<Category[]> {
   await initDatabase()
-  const rows = database.prepare('SELECT * FROM ledger_categories WHERE type = ? ORDER BY is_default DESC, id ASC').all(type) as Array<any>
+  const rows = database.prepare('SELECT * FROM ledger_categories WHERE type = ? ORDER BY sort_order ASC, id ASC').all(type) as Array<any>
   return rows.map((row: any): Category => {
     return {
       id: Number(row['id']),
@@ -552,7 +588,8 @@ export async function getCategories(type: RecordType): Promise<Category[]> {
       icon: `${row['icon']}`,
       color: `${row['color']}`,
       isDefault: Number(row['is_default']) == 1,
-      parentId: Number(row['parent_id'] ?? 0)
+      parentId: Number(row['parent_id'] ?? 0),
+      sortOrder: Number(row['sort_order'] ?? 0)
     }
   })
 }
@@ -560,8 +597,29 @@ export async function getCategories(type: RecordType): Promise<Category[]> {
 export async function addCategory(name: string, type: RecordType, color: string, parentId: number): Promise<void> {
   await initDatabase()
   const icon = name.substring(0, 1)
-  database.prepare('INSERT INTO ledger_categories (name, type, icon, color, is_default, parent_id) VALUES (?, ?, ?, ?, 0, ?)')
-    .run(name, type, icon, color, parentId)
+  database.prepare(`INSERT INTO ledger_categories (name, type, icon, color, is_default, parent_id, sort_order)
+    VALUES (?, ?, ?, ?, 0, ?, (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM ledger_categories WHERE type = ? AND parent_id = ?))`)
+    .run(name, type, icon, color, parentId, type, parentId)
+}
+
+export async function saveCategoryOrder(categories: Category[]): Promise<void> {
+  await initDatabase()
+  database.exec('BEGIN')
+  try {
+    const update = database.prepare('UPDATE ledger_categories SET sort_order = ? WHERE id = ?')
+    for (let i = 0; i < categories.length; i++) {
+      update.run(i, categories[i].id)
+    }
+    database.exec('COMMIT')
+  } catch (error) {
+    database.exec('ROLLBACK')
+    throw error
+  }
+}
+
+export async function renameCategory(id: number, name: string): Promise<void> {
+  await initDatabase()
+  database.prepare('UPDATE ledger_categories SET name = ?, icon = ? WHERE id = ?').run(name, name.substring(0, 1), id)
 }
 
 export async function deleteCategory(id: number): Promise<void> {

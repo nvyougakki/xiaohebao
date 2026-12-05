@@ -28,37 +28,63 @@
         <button class="add-button" hover-class="add-button-active" @click="createCategory"><text class="add-button-text">添加分类</text></button>
       </view>
 
-      <view class="list-header"><text class="list-title">分类结构</text><text class="list-caption">点一级分类可展开细分</text></view>
+      <view class="list-header"><text class="list-title">分类结构</text><text class="list-caption">左滑编辑或删除，拖动手柄排序</text></view>
 
       <view class="category-list">
-        <view v-for="root in rootCategories" :key="root.id">
-          <view class="root-row" hover-class="row-active" @click="toggleRoot(root.id)">
-            <view class="category-icon" :style="{ backgroundColor: root.color + '18' }"><text class="category-icon-text" :style="{ color: root.color }">{{ root.icon }}</text></view>
-            <view class="category-copy">
-              <text class="category-name">{{ root.name }}</text>
-              <text class="category-tag">{{ childCount(root.id) }} 个细分</text>
+        <uni-drag-cell :key="selectedType" :model-value="rootCategories" :column="1" :handle-mode="true" handle-position="left" @change="onCategoryOrderChange">
+          <template #default="{ item }">
+            <view class="swipe-box">
+              <view class="swipe-actions">
+                <view class="swipe-action edit-action" @click="openNameEditor(item as Category)"><text class="swipe-action-text">编辑</text></view>
+                <view class="swipe-action delete-action" @click="removeCategory(item as Category, true)"><text class="swipe-action-text">删除</text></view>
+              </view>
+              <view class="root-row swipe-content" hover-class="row-active" :style="categorySwipeStyle((item as Category).id)" @click="onRootClick(item as Category)"
+                @touchstart="onSwipeStart($event as TouchEvent, (item as Category).id)" @touchmove="onSwipeMove($event as TouchEvent, (item as Category).id)"
+                @touchend="onSwipeEnd((item as Category).id)" @touchcancel="onSwipeEnd((item as Category).id)">
+                <view class="category-icon" :style="{ backgroundColor: (item as Category).color + '18' }"><text class="category-icon-text" :style="{ color: (item as Category).color }">{{ (item as Category).icon }}</text></view>
+                <view class="category-copy">
+                  <text class="category-name">{{ (item as Category).name }}</text>
+                  <text class="category-tag">{{ childCount((item as Category).id) }} 个细分</text>
+                </view>
+                <text class="expand-arrow">{{ expandedId == (item as Category).id ? '⌃' : '⌄' }}</text>
+              </view>
             </view>
-            <text class="delete-text" @click="removeCategory(root, true)">删除</text>
-            <text class="expand-arrow">{{ expandedId == root.id ? '⌃' : '⌄' }}</text>
-          </view>
-          <view v-if="expandedId == root.id" class="child-list">
-            <view v-for="child in childrenOf(root.id)" :key="child.id" class="child-row">
-              <view class="child-dot" :style="{ backgroundColor: child.color }"></view>
-              <text class="child-name">{{ child.name }}</text>
-              <text class="delete-text" @click="removeCategory(child, false)">删除</text>
+            <view v-if="expandedId == (item as Category).id" class="child-list">
+              <uni-drag-cell :model-value="childrenOf((item as Category).id)" :column="1" :handle-mode="true" handle-position="left" @change="onCategoryOrderChange">
+                <template #default="{ item }">
+                  <view class="swipe-box">
+                    <view class="swipe-actions">
+                      <view class="swipe-action edit-action" @click="openNameEditor(item as Category)"><text class="swipe-action-text">编辑</text></view>
+                      <view class="swipe-action delete-action" @click="removeCategory(item as Category, false)"><text class="swipe-action-text">删除</text></view>
+                    </view>
+                    <view class="child-row swipe-content" hover-class="row-active" :style="categorySwipeStyle((item as Category).id)"
+                      @touchstart="onSwipeStart($event as TouchEvent, (item as Category).id)" @touchmove="onSwipeMove($event as TouchEvent, (item as Category).id)"
+                      @touchend="onSwipeEnd((item as Category).id)" @touchcancel="onSwipeEnd((item as Category).id)">
+                      <view class="child-dot" :style="{ backgroundColor: (item as Category).color }"></view>
+                      <text class="child-name">{{ (item as Category).name }}</text>
+                    </view>
+                  </view>
+                </template>
+                <template #handle>
+                  <view class="drag-handle child-drag-handle" @touchstart="closeSwipe"><text class="drag-handle-text">≡</text></view>
+                </template>
+              </uni-drag-cell>
+              <view v-if="childCount((item as Category).id) == 0" class="child-empty"><text class="child-empty-text">暂无细分，可在上方添加</text></view>
             </view>
-            <view v-if="childCount(root.id) == 0" class="child-empty"><text class="child-empty-text">暂无细分，可在上方添加</text></view>
-          </view>
-        </view>
+          </template>
+          <template #handle>
+            <view class="drag-handle root-drag-handle" @touchstart="closeSwipe"><text class="drag-handle-text">≡</text></view>
+          </template>
+        </uni-drag-cell>
       </view>
 
-      <view class="note-card"><text class="note-text">删除分类不会删除已有账单，历史账单会保留当时的分类名称和颜色。删除一级分类会同时删除它下面的细分。</text></view>
+      <view class="note-card"><text class="note-text">左滑一级或二级分类可编辑名称或删除，拖动左侧手柄可调整同级顺序，记账页会按此顺序展示。删除分类不会删除已有账单，删除一级分类会同时删除它下面的细分。</text></view>
     </view>
   </scroll-view>
 </template>
 
 <script setup lang="ts">
-  import { addCategory, deleteCategory, getCategories, importCommonCategories, initDatabase } from '@/common/ledger/database'
+  import { addCategory, deleteCategory, getCategories, importCommonCategories, initDatabase, renameCategory, saveCategoryOrder } from '@/common/ledger/database'
   import { CATEGORY_COLORS } from '@/common/ledger/model'
   import type { Category, RecordType } from '@/common/ledger/model'
 
@@ -69,6 +95,16 @@
   const selectedColor = ref(colors[0])
   const parentIndex = ref(0)
   const expandedId = ref(0)
+  const SWIPE_ACTION_WIDTH = 144
+  const openSwipeId = ref(0)
+  const activeSwipeId = ref(0)
+  const swipeOffset = ref(0)
+  let swipeStartX = 0
+  let swipeStartY = 0
+  let swipeStartOffset = 0
+  let swipeStarted = false
+  let isSwiping = false
+  let suppressRootClickUntil = 0
 
   const previewText = computed((): string => categoryName.value.trim().length > 0 ? categoryName.value.trim().substring(0, 1) : '类')
   const rootCategories = computed((): Category[] => {
@@ -102,6 +138,7 @@
   }
 
   async function loadData(): Promise<void> {
+    closeSwipe()
     try {
       await initDatabase()
       const expense = await getCategories('expense')
@@ -115,6 +152,7 @@
 
   function switchType(type: RecordType): void {
     if (selectedType.value == type) return
+    closeSwipe()
     selectedType.value = type
     parentIndex.value = 0
     expandedId.value = 0
@@ -126,6 +164,62 @@
 
   function toggleRoot(id: number): void {
     expandedId.value = expandedId.value == id ? 0 : id
+  }
+
+  function closeSwipe(): void {
+    openSwipeId.value = 0
+  }
+
+  function categorySwipeStyle(id: number): string {
+    const offset = activeSwipeId.value == id ? swipeOffset.value : (openSwipeId.value == id ? -SWIPE_ACTION_WIDTH : 0)
+    const duration = activeSwipeId.value == id ? 0 : 180
+    return `transform: translateX(${offset}px); transition-duration: ${duration}ms;`
+  }
+
+  function onRootClick(item: Category): void {
+    if (Date.now() < suppressRootClickUntil) return
+    if (openSwipeId.value != 0) {
+      closeSwipe()
+      return
+    }
+    toggleRoot(item.id)
+  }
+
+  function onSwipeStart(event: TouchEvent, id: number): void {
+    if (openSwipeId.value != 0 && openSwipeId.value != id) closeSwipe()
+    const touch = event.touches[0]
+    swipeStartX = touch.clientX
+    swipeStartY = touch.clientY
+    swipeStartOffset = openSwipeId.value == id ? -SWIPE_ACTION_WIDTH : 0
+    activeSwipeId.value = id
+    swipeOffset.value = swipeStartOffset
+    swipeStarted = false
+    isSwiping = false
+  }
+
+  function onSwipeMove(event: TouchEvent, id: number): void {
+    if (activeSwipeId.value != id) return
+    const touch = event.touches[0]
+    const deltaX = touch.clientX - swipeStartX
+    const deltaY = touch.clientY - swipeStartY
+    if (!swipeStarted && (Math.abs(deltaX) > 10 || Math.abs(deltaY) > 10)) {
+      swipeStarted = true
+      isSwiping = Math.abs(deltaX) > Math.abs(deltaY)
+    }
+    if (!isSwiping) return
+    event.preventDefault()
+    swipeOffset.value = Math.max(-SWIPE_ACTION_WIDTH, Math.min(0, swipeStartOffset + deltaX))
+  }
+
+  function onSwipeEnd(id: number): void {
+    if (activeSwipeId.value != id) return
+    if (isSwiping) {
+      openSwipeId.value = swipeOffset.value < -SWIPE_ACTION_WIDTH / 2 ? id : 0
+      suppressRootClickUntil = Date.now() + 250
+    }
+    activeSwipeId.value = 0
+    swipeStarted = false
+    isSwiping = false
   }
 
   async function importCommon(): Promise<void> {
@@ -169,7 +263,65 @@
     }
   }
 
+  async function persistCategoryOrder(list: Category[]): Promise<void> {
+    try {
+      await saveCategoryOrder(list)
+      await loadData()
+    } catch (error) {
+      console.error('保存分类排序失败', error)
+      uni.showToast({ title: '排序保存失败，请重试', icon: 'none' })
+      await loadData()
+    }
+  }
+
+  function onCategoryOrderChange(list: Category[]): void {
+    closeSwipe()
+    persistCategoryOrder(list)
+  }
+
+  function openNameEditor(item: Category): void {
+    closeSwipe()
+    uni.showModal({
+      title: item.parentId == 0 ? '编辑一级分类' : '编辑二级分类',
+      editable: true,
+      content: item.name,
+      placeholderText: '请输入分类名称',
+      confirmText: '保存',
+      cancelText: '取消',
+      confirmColor: '#625BF6',
+      success: async (result) => {
+        if (!result.confirm) return
+        const name = result.content != null ? result.content.trim() : ''
+        if (name.length == 0) {
+          uni.showToast({ title: '请输入分类名称', icon: 'none' })
+          return
+        }
+        if (name.length > 6) {
+          uni.showToast({ title: '分类名称最多 6 个字', icon: 'none' })
+          return
+        }
+        if (name == item.name) return
+        for (let i = 0; i < categories.value.length; i++) {
+          const category = categories.value[i]
+          if (category.id != item.id && category.name == name && category.type == item.type) {
+            uni.showToast({ title: '该分类已存在', icon: 'none' })
+            return
+          }
+        }
+        try {
+          await renameCategory(item.id, name)
+          await loadData()
+          uni.showToast({ title: '名称已保存', icon: 'success' })
+        } catch (error) {
+          console.error('编辑分类名称失败', error)
+          uni.showToast({ title: '保存失败，请重试', icon: 'none' })
+        }
+      }
+    })
+  }
+
   function removeCategory(item: Category, isRoot: boolean): void {
+    closeSwipe()
     const content = isRoot ? `确定删除「${item.name}」及其下全部细分类吗？已有账单会保留。` : `确定删除「${item.name}」吗？已有账单会保留。`
     uni.showModal({
       title: '删除分类',
@@ -225,17 +377,27 @@
   .list-title { color: #303143; font-size: 16px; font-weight: 600; }
   .list-caption { color: #A0A2B0; font-size: 11px; }
   .category-list { border-radius: 18px; overflow: hidden; background-color: #FFFFFF; }
-  .root-row { min-height: 66px; flex-direction: row; align-items: center; padding: 10px 16px; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #F3F3F7; }
+  .swipe-box { position: relative; overflow: hidden; }
+  .swipe-content { position: relative; z-index: 1; transition-property: transform; transition-timing-function: ease; }
+  .swipe-actions { position: absolute; top: 0; right: 0; bottom: 0; width: 144px; flex-direction: row; }
+  .swipe-action { width: 72px; height: 100%; align-items: center; justify-content: center; }
+  .edit-action { background-color: #625BD0; }
+  .delete-action { background-color: #EF6A75; }
+  .swipe-action-text { color: #FFFFFF; font-size: 13px; }
+  .root-row { min-height: 66px; flex-direction: row; align-items: center; padding: 10px 16px 10px 46px; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #F3F3F7; background-color: #FFFFFF; }
   .row-active { background-color: #F8F7FF; }
+  .drag-handle { width: 38px; align-items: center; justify-content: center; }
+  .root-drag-handle { height: 66px; margin-top: 10px; }
+  .child-drag-handle { height: 44px; }
+  .drag-handle-text { color: #B6B8C5; font-size: 22px; font-weight: 600; }
   .category-icon { width: 40px; height: 40px; border-radius: 13px; align-items: center; justify-content: center; }
   .category-icon-text { font-size: 16px; font-weight: 600; }
   .category-copy { flex: 1; margin-left: 12px; }
   .category-name { color: #3D3E50; font-size: 14px; }
   .category-tag { color: #AFB1BE; font-size: 10px; margin-top: 4px; }
-  .delete-text { color: #E3616C; font-size: 12px; padding: 8px 0 8px 14px; }
   .expand-arrow { width: 22px; text-align: right; color: #AFB1BE; font-size: 14px; }
   .child-list { padding: 2px 16px 10px 16px; background-color: #FAFAFE; }
-  .child-row { min-height: 44px; flex-direction: row; align-items: center; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #F3F3F7; }
+  .child-row { min-height: 44px; flex-direction: row; align-items: center; padding-left: 38px; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #F3F3F7; background-color: #FAFAFE; }
   .child-dot { width: 7px; height: 7px; border-radius: 4px; margin-right: 10px; }
   .child-name { flex: 1; color: #55576B; font-size: 13px; }
   .child-empty { padding: 14px 0; }
