@@ -4,7 +4,7 @@
       <view class="header-inner">
         <view class="brand-mark"><text class="brand-mark-text">分</text></view>
         <view class="brand-copy">
-          <text class="brand-name">分厘记账</text>
+          <text class="brand-name">小何包</text>
           <text class="brand-slogan">每一分，都有迹可循</text>
         </view>
         <view class="local-badge"><text class="local-badge-text">本地存储</text></view>

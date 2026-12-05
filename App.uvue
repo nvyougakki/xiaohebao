@@ -3,7 +3,13 @@
 
   onLaunch(() => {
     initDatabase().catch((error) => {
-      console.error('分厘记账数据库初始化失败', error)
+      console.error('小何包数据库初始化失败', error)
+      uni.showModal({
+        title: '数据库初始化失败',
+        content: `${error}`,
+        showCancel: false,
+        confirmText: '知道了'
+      })
     })
   })
 </script>

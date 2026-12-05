@@ -1,5 +1,5 @@
 {
-	"name": "分厘记账",
+	"name": "小何包",
 	"appid": "__UNI__54DFBFA",
 	"description": "简单、纯粹、仅保存在本机的个人记账应用",
 	"versionName": "1.0.0",
@@ -47,9 +47,7 @@
 		"defaultAppTheme": "light",
 		"distribute": {
 			"modules": {
-				"uni-ad": {
-					"gdt": {}
-				}
+				"uni-ad": {}
 			}
 		}
 	},
@@ -137,8 +135,7 @@
 			},
 			"abiFilters": [
 				"arm64-v8a"
-			],
-			"disableLegacyPackaging": true
+			]
 		}
 	},
 	"app-ios": {

@@ -1,6 +1,11 @@
 <template>
   <scroll-view class="scroll" direction="vertical" :show-scrollbar="false">
     <view class="page">
+      <view v-if="statusError.length > 0" class="card error-card">
+        <text class="error-title">数据库未就绪</text>
+        <text class="error-text">{{ statusError }}</text>
+        <button class="retry-button" hover-class="retry-button-active" @click="retry"><text class="retry-text">重新连接</text></button>
+      </view>
       <view class="card">
         <view class="card-head">
           <text class="card-title">当前数据库</text>
@@ -44,11 +49,12 @@
 </template>
 
 <script setup lang="ts">
-  import { getDatabasePath, importDatabaseFile, initDatabase, listDatabaseFiles, readSwitchLog, switchDatabaseFile } from '@/common/ledger/database'
+  import { getDatabaseError, getDatabasePath, importDatabaseFile, initDatabase, listDatabaseFiles, readSwitchLog, resetDatabaseConnection, switchDatabaseFile } from '@/common/ledger/database'
 
   const activePath = ref('')
   const files = ref<string[]>([])
   const logs = ref<string[]>([])
+  const statusError = ref('')
 
   function baseName(path: string): string {
     const index = path.lastIndexOf('/')
@@ -62,12 +68,21 @@
   }
 
   async function setup(): Promise<void> {
+    statusError.value = ''
     try {
       await initDatabase()
       reload()
     } catch (error) {
       console.error('初始化数据库管理失败', error)
-      uni.showToast({ title: '数据库初始化失败', icon: 'none' })
+      statusError.value = getDatabaseError().length > 0 ? getDatabaseError() : `${error}`
+    }
+  }
+
+  async function retry(): Promise<void> {
+    resetDatabaseConnection()
+    await setup()
+    if (statusError.value.length == 0) {
+      uni.showToast({ title: '数据库已连接', icon: 'success' })
     }
   }
 
@@ -146,6 +161,12 @@
   .scroll { flex: 1; background-color: #F6F7FB; }
   .page { padding: 16px 16px 35px 16px; }
   .card { padding: 18px; border-radius: 20px; background-color: #FFFFFF; }
+  .error-card { margin-bottom: 14px; background-color: #FFF3F3; }
+  .error-title { color: #D9464F; font-size: 14px; font-weight: 600; }
+  .error-text { color: #8B4A4F; font-size: 11px; line-height: 18px; margin-top: 8px; word-break: break-all; }
+  .retry-button { height: 40px; line-height: 40px; padding: 0; margin-top: 12px; border-radius: 12px; background-color: #E3616C; }
+  .retry-button-active { background-color: #C94F59; }
+  .retry-text { color: #FFFFFF; font-size: 13px; font-weight: 600; line-height: 40px; }
   .card-head { flex-direction: row; align-items: center; justify-content: space-between; }
   .card-title { color: #303143; font-size: 15px; font-weight: 600; }
   .card-badge { padding: 3px 9px; border-radius: 9px; background-color: #EFEEFF; color: #625BD0; font-size: 10px; }

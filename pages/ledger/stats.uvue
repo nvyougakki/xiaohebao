@@ -10,7 +10,7 @@
       <view class="time-row">
         <text class="time-arrow" @click="step(-1)">‹</text>
         <picker mode="date" :fields="pickerFields" :value="pickerValue" @change="onPick">
-          <view class="time-picker"><text class="time-text">{{ periodLabel }}</text><text class="time-caret">⌄</text></view>
+          <view class="time-picker"><text class="time-text">{{ periodLabel }}</text></view>
         </picker>
         <text class="time-arrow" @click="step(1)">›</text>
       </view>
@@ -343,7 +343,6 @@
   .time-arrow { width: 34px; height: 34px; text-align: center; line-height: 32px; color: #625BF6; font-size: 24px; }
   .time-picker { flex-direction: row; align-items: center; padding: 7px 16px; border-radius: 12px; background-color: #FFFFFF; }
   .time-text { color: #2F3041; font-size: 15px; font-weight: 600; }
-  .time-caret { color: #8F91A2; font-size: 12px; margin-left: 6px; }
   .unit-switch { flex-direction: row; padding: 3px; border-radius: 10px; background-color: #E9EAF1; }
   .unit-item { width: 46px; height: 26px; border-radius: 8px; align-items: center; justify-content: center; }
   .unit-item.active { background-color: #FFFFFF; }

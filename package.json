@@ -1,7 +1,7 @@
 {
     "id": "fenli-ledger",
     "name": "fenli-ledger",
-    "displayName": "分厘记账",
+    "displayName": "小何包",
     "version": "1.0.0",
     "description": "基于 uni-app x 与 SQLite 的本地个人记账应用",
     "scripts": {

@@ -1,4 +1,14 @@
 <template>
+  <view class="nav-header">
+    <view class="nav-row">
+      <view class="nav-placeholder"></view>
+      <text class="nav-title">账户</text>
+      <view class="nav-add" hover-class="nav-add-active" @click="openCreate">
+        <text class="nav-add-text">＋ 新增</text>
+      </view>
+    </view>
+  </view>
+
   <scroll-view class="scroll" direction="vertical" :show-scrollbar="false">
     <view class="page">
       <view class="total-card">
@@ -12,7 +22,6 @@
 
       <view class="list-header">
         <text class="list-title">我的账户</text>
-        <text class="list-action" @click="openCreate">＋ 新增</text>
       </view>
 
       <view class="account-list">
@@ -35,7 +44,7 @@
               <text class="account-balance" :class="{ minus: child.balance < 0 }">¥{{ formatMoney(child.balance) }}</text>
               <text class="account-arrow">›</text>
             </view>
-            <view v-if="group.count == 0" class="child-empty"><text class="child-empty-text">还没有二级账户，点上方「新增」添加</text></view>
+            <view v-if="group.count == 0" class="child-empty"><text class="child-empty-text">还没有二级账户</text></view>
             <view class="group-footer"><text class="group-delete" @click="removeGroup(group.id, group.name)">删除这个一级账户</text></view>
           </view>
         </view>
@@ -320,6 +329,13 @@
 
 <style>
   page { background-color: #F6F7FB; }
+  .nav-header { padding: calc(var(--uni-safe-area-inset-top) + 6px) 16px 6px 16px; background-color: #F6F7FB; }
+  .nav-row { height: 44px; flex-direction: row; align-items: center; }
+  .nav-placeholder { width: 76px; height: 36px; }
+  .nav-title { flex: 1; color: #303143; font-size: 17px; font-weight: 600; text-align: center; }
+  .nav-add { width: 76px; height: 36px; border-radius: 18px; background-color: #EAE8FF; align-items: center; justify-content: center; }
+  .nav-add-active { background-color: #DEDAFF; }
+  .nav-add-text { color: #625BF6; font-size: 14px; font-weight: 600; }
   .scroll { flex: 1; background-color: #F6F7FB; }
   .page { padding: 16px 16px 35px 16px; }
   .total-card { padding: 22px; border-radius: 22px; background-image: linear-gradient(to bottom right, #625BF6, #8A7BF0); }
@@ -329,31 +345,30 @@
   .total-meta-text { color: #E7E5FF; font-size: 11px; }
   .list-header { flex-direction: row; align-items: center; justify-content: space-between; margin: 24px 2px 10px 2px; }
   .list-title { color: #303143; font-size: 16px; font-weight: 600; }
-  .list-action { color: #625BF6; font-size: 12px; padding: 5px 0 5px 10px; }
   .account-list { border-radius: 20px; }
-  .group-card { margin-bottom: 12px; border-radius: 18px; background-color: #FFFFFF; overflow: hidden; }
-  .leaf-card { margin-bottom: 12px; border-radius: 18px; background-color: #FFFFFF; overflow: hidden; }
-  .group-row { min-height: 64px; flex-direction: row; align-items: center; padding: 12px 16px; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #F0F0F6; }
+  .group-card { margin-bottom: 8px; border-radius: 16px; background-color: #FFFFFF; overflow: hidden; }
+  .leaf-card { margin-bottom: 8px; border-radius: 16px; background-color: #FFFFFF; overflow: hidden; }
+  .group-row { min-height: 56px; flex-direction: row; align-items: center; padding: 10px 14px; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #F0F0F6; }
   .group-total { color: #625BF6; font-size: 14px; font-weight: 600; }
   .expand-arrow { width: 24px; text-align: right; color: #8F91A2; font-size: 15px; padding: 8px 0 8px 10px; }
   .group-footer { align-items: center; padding: 10px 0 12px 0; }
   .group-delete { color: #E3616C; font-size: 11px; padding: 4px 12px; }
-  .child-row { min-height: 62px; flex-direction: row; align-items: center; padding: 10px 16px 10px 30px; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #F5F5F9; }
-  .child-dot { width: 8px; height: 8px; border-radius: 4px; margin-right: 10px; }
-  .child-name { flex: 1; color: #40414F; font-size: 14px; }
-  .child-empty { padding: 14px 16px 16px 30px; }
+  .child-row { min-height: 50px; flex-direction: row; align-items: center; padding: 8px 14px 8px 26px; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #F5F5F9; }
+  .child-dot { width: 7px; height: 7px; border-radius: 4px; margin-right: 8px; }
+  .child-name { flex: 1; color: #40414F; font-size: 13px; }
+  .child-empty { padding: 10px 14px 12px 26px; }
   .child-empty-text { color: #AFB1BE; font-size: 11px; }
-  .account-row { min-height: 72px; flex-direction: row; align-items: center; padding: 12px 16px; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #F3F3F7; }
+  .account-row { min-height: 58px; flex-direction: row; align-items: center; padding: 10px 14px; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #F3F3F7; }
   .row-active { background-color: #F8F7FF; }
-  .account-icon { width: 44px; height: 44px; border-radius: 14px; align-items: center; justify-content: center; }
-  .account-icon-text { font-size: 17px; font-weight: 600; }
-  .account-copy { flex: 1; margin-left: 12px; }
-  .account-name { color: #37384A; font-size: 15px; font-weight: 500; }
-  .account-tag { color: #AFB1BE; font-size: 10px; margin-top: 5px; }
+  .account-icon { width: 38px; height: 38px; border-radius: 12px; align-items: center; justify-content: center; }
+  .account-icon-text { font-size: 15px; font-weight: 600; }
+  .account-copy { flex: 1; margin-left: 10px; }
+  .account-name { color: #37384A; font-size: 14px; font-weight: 500; }
+  .account-tag { color: #AFB1BE; font-size: 10px; margin-top: 3px; }
   .account-right { flex-direction: row; align-items: center; }
-  .account-balance { color: #292A38; font-size: 15px; font-weight: 600; }
+  .account-balance { color: #292A38; font-size: 14px; font-weight: 600; }
   .account-balance.minus { color: #E3616C; }
-  .account-arrow { color: #B7B9C4; font-size: 22px; margin-left: 7px; }
+  .account-arrow { color: #B7B9C4; font-size: 20px; margin-left: 5px; }
   .account-empty { padding: 30px 0; align-items: center; }
   .account-empty-text { color: #A0A2B0; font-size: 12px; }
   .tip-card { padding: 16px 17px; margin-top: 14px; border-radius: 16px; background-color: #EEECFF; }

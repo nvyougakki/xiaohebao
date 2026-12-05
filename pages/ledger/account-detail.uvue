@@ -74,6 +74,11 @@
         <view class="field-box">
           <input v-model="nameText" class="field-input" type="text" placeholder="账户名称" placeholder-class="field-placeholder" :maxlength="8" />
         </view>
+
+        <text class="field-label">所属一级账户</text>
+        <picker :range="groupNames" :value="parentGroupIndex" @change="changeParentGroup">
+          <view class="field-box picker-box"><text class="field-text">{{ groupNames.length > 0 ? groupNames[parentGroupIndex < groupNames.length ? parentGroupIndex : 0] : '独立账户（不属于任何一级）' }}</text><text class="field-arrow">›</text></view>
+        </picker>
       </template>
 
       <text class="field-label">{{ editingBalance ? '新的余额' : '账户余额' }}</text>
@@ -90,7 +95,7 @@
 </template>
 
 <script setup lang="ts">
-  import { deleteAccount, deleteTransfer, getAccount, getAccountRecords, getAccountTransfers, getLeafAccounts, initDatabase, renameAccount, setAccountBalance } from '@/common/ledger/database'
+  import { deleteAccount, deleteTransfer, getAccount, getAccountRecords, getAccountTransfers, getLeafAccounts, getGroupAccounts, initDatabase, renameAccount, setAccountBalance, moveAccountToGroup } from '@/common/ledger/database'
   import { dateLabel, currentDate, formatMoney, summarize } from '@/common/ledger/model'
   import type { Account, LedgerRecord, Transfer } from '@/common/ledger/model'
 
@@ -106,6 +111,14 @@
   const editingBalance = ref(false)
   const nameText = ref('')
   const balanceInput = ref('')
+  const parentGroupIndex = ref(0)
+  const groupAccounts = ref<Account[]>([])
+
+  const groupNames = computed((): string[] => {
+    const result: string[] = []
+    for (let i = 0; i < groupAccounts.value.length; i++) result.push(groupAccounts.value[i].name)
+    return result
+  })
 
   const balanceText = computed((): string => formatMoney(account.value.balance))
   const summary = computed(() => summarize(records.value))
@@ -189,6 +202,7 @@
       records.value = await getAccountRecords(current.id, current.name)
       transfers.value = await getAccountTransfers(current.id, current.name)
       accounts.value = await getLeafAccounts()
+      groupAccounts.value = await getGroupAccounts()
       uni.setNavigationBarTitle({ title: current.name })
     } catch (error) {
       console.error('读取账户详情失败', error)
@@ -207,7 +221,20 @@
     editingBalance.value = false
     nameText.value = account.value.name
     balanceInput.value = formatMoney(account.value.balance)
+    // 找到当前账户所属的一级账户
+    const currentParentId = account.value.parentId ?? 0
+    parentGroupIndex.value = 0
+    for (let i = 0; i < groupAccounts.value.length; i++) {
+      if (groupAccounts.value[i].id == currentParentId) {
+        parentGroupIndex.value = i
+        break
+      }
+    }
     showEditor.value = true
+  }
+
+  function changeParentGroup(event: UniPickerChangeEvent): void {
+    parentGroupIndex.value = Number(event.detail.value)
   }
 
   function closeEditor(): void {
@@ -237,6 +264,20 @@
         } catch (error) {
           console.error('重命名账户失败', error)
           uni.showToast({ title: '账户名称已存在', icon: 'none' })
+          return
+        }
+      }
+      // 处理所属一级账户变更
+      const newParentId = groupAccounts.value.length > 0
+        ? groupAccounts.value[parentGroupIndex.value < groupAccounts.value.length ? parentGroupIndex.value : 0].id
+        : 0
+      const oldParentId = account.value.parentId ?? 0
+      if (newParentId != oldParentId) {
+        try {
+          await moveAccountToGroup(accountId.value, newParentId)
+        } catch (error) {
+          console.error('移动账户分组失败', error)
+          uni.showToast({ title: '移动分组失败', icon: 'none' })
           return
         }
       }

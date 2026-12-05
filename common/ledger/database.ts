@@ -5,19 +5,154 @@ let database: any = null
 let sqliteModule: any = null
 let initPromise: Promise<void> | null = null
 let databasePath = ''
+let initError = ''
 
 const ADJUST_CATEGORY = '账户调整'
 const ADJUST_ICON = '调'
 const ADJUST_COLOR = '#6C63FF'
 
-async function openDatabase(): Promise<void> {
-  const sqlite: any = await uni.loadUasm('uni_modules/uni-sqlite')
-  sqliteModule = sqlite
-  databasePath = 'fenli_ledger.db'
+export function getDatabaseError(): string {
+  return initError
+}
+
+// 断开连接，下一次调用 initDatabase 会重新加载原生库并打开数据库
+export function resetDatabaseConnection(): void {
+  try {
+    if (database != null) database.close()
+  } catch (error) {
+    console.error('关闭数据库失败', error)
+  }
+  database = null
+  initPromise = null
+  initError = ''
+}
+
+async function loadSqliteModule(): Promise<any> {
+  try {
+    return await uni.loadUasm('uni_modules/uni-sqlite')
+  } catch (error) {
+    console.error('加载 sqlite 原生库失败，重试一次', error)
+    return await uni.loadUasm('uni_modules/uni-sqlite')
+  }
+}
+
+const DB_FILE_NAME = 'xiaohebao.db'
+const LEGACY_DB_FILE_NAME = 'fenli_ledger.db'
+
+// 把 uni 虚拟路径（unifile://usr/ 等）转为 Android 真实绝对路径
+function toRealPath(virtualPath: string): string {
+  try {
+    return uni.convert2AbsFullPath(virtualPath)
+  } catch (error) {
+    return ''
+  }
+}
+
+// 只接受 Linux 绝对路径，且排除 APK 内只读的 android_asset 目录
+function isWritablePath(path: string): boolean {
+  return path.startsWith('/') && path.indexOf('/android_asset/') < 0
+}
+
+function dirOf(path: string): string {
+  const index = path.lastIndexOf('/')
+  return index > 0 ? path.substring(0, index) : path
+}
+
+function ensureDir(path: string): void {
+  try {
+    uni.getFileSystemManager().mkdirSync(path, true)
+  } catch (error) {
+    // 目录已存在，忽略
+  }
+}
+
+function fileExists(path: string): boolean {
+  try {
+    uni.getFileSystemManager().accessSync(path)
+    return true
+  } catch (error) {
+    return false
+  }
+}
+
+// 按优先级列出可能的数据库路径，逐个尝试打开
+function candidateDatabasePaths(): string[] {
+  const list: string[] = []
   // #ifdef APP
-  databasePath = uni.convert2AbsFullPath(databasePath)
+  const userData = uni.env.USER_DATA_PATH
+  if (userData != null && userData.length > 0) {
+    const p = toRealPath(`${userData}/${DB_FILE_NAME}`)
+    if (isWritablePath(p)) list.push(p)
+    const legacy = toRealPath(`${userData}/${LEGACY_DB_FILE_NAME}`)
+    if (isWritablePath(legacy)) list.push(legacy)
+  }
+  const internal = uni.env.ANDROID_INTERNAL_SANDBOX_PATH
+  if (internal != null && internal.length > 0) {
+    const p = toRealPath(`${internal}/${DB_FILE_NAME}`)
+    if (isWritablePath(p)) list.push(p)
+    const legacy = toRealPath(`${internal}/${LEGACY_DB_FILE_NAME}`)
+    if (isWritablePath(legacy)) list.push(legacy)
+  }
   // #endif
-  database = new sqlite.DatabaseSync(databasePath)
+  // #ifndef APP
+  list.push(DB_FILE_NAME)
+  // #endif
+  return list
+}
+
+// 旧位置有库、新位置没有时，自动迁移一次
+function migrateLegacyDatabase(targetPath: string, candidates: string[]): void {
+  try {
+    if (fileExists(targetPath)) return
+    const fs = uni.getFileSystemManager()
+    for (let i = 0; i < candidates.length; i++) {
+      const path = candidates[i]
+      if (path == targetPath || !fileExists(path)) continue
+      ensureDir(dirOf(targetPath))
+      fs.copyFileSync(path, targetPath)
+      console.log(`已迁移旧数据库：${path} -> ${targetPath}`)
+      return
+    }
+  } catch (error) {
+    console.error('迁移旧数据库失败', error)
+  }
+}
+
+function tryOpenDatabase(sqlite: any, path: string): any | null {
+  if (!isWritablePath(path)) return null
+  ensureDir(dirOf(path))
+  try {
+    const db: any = new sqlite.DatabaseSync(path)
+    db.exec('SELECT 1')
+    return db
+  } catch (error) {
+    console.error(`打开数据库失败：${path}`, error)
+    return null
+  }
+}
+
+async function openDatabase(): Promise<void> {
+  const sqlite: any = await loadSqliteModule()
+  sqliteModule = sqlite
+  const candidates = candidateDatabasePaths()
+  let opened: any = null
+  let chosen = ''
+  for (let i = 0; i < candidates.length; i++) {
+    const path = candidates[i]
+    if (!isWritablePath(path)) continue
+    migrateLegacyDatabase(path, candidates)
+    const db = tryOpenDatabase(sqlite, path)
+    if (db != null) {
+      opened = db
+      chosen = path
+      break
+    }
+  }
+  if (opened == null) {
+    throw new Error(`无法打开数据库，尝试过：${candidates.join(' | ')}`)
+  }
+  databasePath = chosen
+  database = opened
   database.exec(`
     CREATE TABLE IF NOT EXISTS ledger_records (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -195,8 +330,11 @@ function seedCategoryTree(): void {
 
 export function initDatabase(): Promise<void> {
   if (initPromise == null) {
+    initError = ''
     initPromise = openDatabase().catch((error: any) => {
       initPromise = null
+      initError = `${error}`
+      console.error('数据库初始化失败', error)
       throw error
     })
   }
@@ -468,6 +606,17 @@ export async function renameAccount(id: number, name: string): Promise<void> {
   await initDatabase()
   database.prepare('UPDATE ledger_accounts SET name = ? WHERE id = ?').run(name, id)
   database.prepare('UPDATE ledger_records SET account = ? WHERE account_id = ?').run(name, id)
+}
+
+export async function getGroupAccounts(): Promise<Account[]> {
+  await initDatabase()
+  const rows = database.prepare('SELECT * FROM ledger_accounts WHERE is_group = 1 ORDER BY id ASC').all() as Array<any>
+  return rows.map((row: any): Account => toAccount(row))
+}
+
+export async function moveAccountToGroup(accountId: number, newParentId: number): Promise<void> {
+  await initDatabase()
+  database.prepare('UPDATE ledger_accounts SET parent_id = ? WHERE id = ? AND is_group = 0').run(newParentId, accountId)
 }
 
 export async function deleteAccount(id: number): Promise<void> {

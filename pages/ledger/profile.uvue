@@ -4,7 +4,7 @@
     <view class="profile-card">
       <view class="brand-row">
         <view class="brand-mark"><text class="brand-mark-text">分</text></view>
-        <view class="brand-copy"><text class="brand-name">分厘记账</text><text class="brand-slogan">简单记录，清楚生活</text></view>
+        <view class="brand-copy"><text class="brand-name">小何包</text><text class="brand-slogan">简单记录，清楚生活</text></view>
       </view>
       <view class="privacy-pill"><view class="privacy-dot"></view><text class="privacy-text">所有数据仅保存在本机</text></view>
       <view class="profile-stats">
@@ -30,7 +30,7 @@
         <view class="menu-icon blue"><text class="menu-icon-text blue-text">库</text></view><view class="menu-copy"><text class="menu-title">数据库管理</text><text class="menu-desc">导入/切换 SQLite 文件，自动备份并记录日志</text></view><text class="menu-arrow">›</text>
       </view>
       <view class="menu-row" hover-class="menu-active" @click="exportData">
-        <view class="menu-icon green"><text class="menu-icon-text green-text">导</text></view><view class="menu-copy"><text class="menu-title">导出数据库</text><text class="menu-desc">复制 SQLite 文件到手机 Download/feili 目录</text></view><text class="menu-arrow">›</text>
+        <view class="menu-icon green"><text class="menu-icon-text green-text">导</text></view><view class="menu-copy"><text class="menu-title">导出数据库</text><text class="menu-desc">复制 SQLite 文件到手机 Download/小何包 目录</text></view><text class="menu-arrow">›</text>
       </view>
       <view class="menu-row menu-row-last" hover-class="menu-active" @click="clearData">
         <view class="menu-icon red"><text class="menu-icon-text red-text">清</text></view><view class="menu-copy"><text class="menu-title danger">清空账单</text><text class="menu-desc">删除全部账单和预算，账户余额归零</text></view><text class="menu-arrow">›</text>
@@ -42,7 +42,7 @@
       <text class="local-text">无需注册账号，不上传账单，不接入云端。卸载应用或清理应用数据前，请先导出备份。</text>
       <view class="local-points"><text class="local-point">本地 SQLite 数据库</text><text class="local-point">无广告与云端同步</text></view>
     </view>
-    <text class="version">分厘记账 · Version 1.0.0</text>
+    <text class="version">小何包 · Version 1.0.0</text>
   </view>
   </scroll-view>
 </template>
@@ -100,9 +100,9 @@
         uni.showToast({ title: '数据库尚未就绪', icon: 'none' })
         return
       }
-      const fileName = `fenli_ledger_${timeStamp()}.db`
+      const fileName = `xiaohebao_${timeStamp()}.db`
       const fs = uni.getFileSystemManager()
-      const publicDir = '/storage/emulated/0/Download/feili'
+      const publicDir = '/storage/emulated/0/Download/小何包'
       try {
         fs.mkdirSync(publicDir, true)
       } catch (mkdirError) {
@@ -125,7 +125,7 @@
       // 写入公共目录失败：通常是 Android 11+ 未授予「所有文件访问权限」
       uni.showModal({
         title: '需要文件访问权限',
-        content: 'Android 11 及以上系统需要授予「所有文件访问权限」，才能把数据库写入手机 Download/feili 目录。开启后回来重新导出即可。',
+        content: 'Android 11 及以上系统需要授予「所有文件访问权限」，才能把数据库写入手机 Download/小何包 目录。开启后回来重新导出即可。',
         confirmText: '去设置',
         cancelText: '存到应用目录',
         success: (result) => {

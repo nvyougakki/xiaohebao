@@ -3,7 +3,7 @@
     {
       "path": "pages/ledger/home",
       "style": {
-        "navigationBarTitleText": "分厘记账",
+        "navigationBarTitleText": "小何包",
         "navigationStyle": "custom",
         "backgroundColor": "#625BF6"
       }
@@ -17,7 +17,8 @@
     {
       "path": "pages/ledger/accounts",
       "style": {
-        "navigationBarTitleText": "账户"
+        "navigationBarTitleText": "账户",
+        "navigationStyle": "custom"
       }
     },
     {
@@ -58,7 +59,7 @@
     }
   ],
   "globalStyle": {
-    "navigationBarTitleText": "分厘记账",
+    "navigationBarTitleText": "小何包",
     "navigationBarTextStyle": "black",
     "navigationBarBackgroundColor": "#F6F7FB",
     "backgroundColor": "#F6F7FB",
@@ -78,16 +79,16 @@
         "text": "首页"
       },
       {
-        "pagePath": "pages/ledger/stats",
-        "iconPath": "static/tabbar/stats.png",
-        "selectedIconPath": "static/tabbar/stats-active.png",
-        "text": "统计"
-      },
-      {
         "pagePath": "pages/ledger/accounts",
         "iconPath": "static/tabbar/account.png",
         "selectedIconPath": "static/tabbar/account-active.png",
         "text": "账户"
+      },
+      {
+        "pagePath": "pages/ledger/stats",
+        "iconPath": "static/tabbar/stats.png",
+        "selectedIconPath": "static/tabbar/stats-active.png",
+        "text": "统计"
       },
       {
         "pagePath": "pages/ledger/profile",
@@ -101,7 +102,7 @@
     "current": 0,
     "list": [
       {
-        "name": "分厘记账",
+        "name": "小何包",
         "path": "pages/ledger/home",
         "query": ""
       }
