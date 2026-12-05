@@ -1,0 +1,21 @@
+<template>
+    <button type="primary" style="margin: 20px;" @tap="go">跳转系统授权管理页</button>
+</template>
+
+<script setup lang="ts">
+  const go = () => {
+    uni.openAppAuthorizeSetting({
+      success (res) {
+        console.log(res)
+      }
+    })
+  }
+
+  defineExpose({
+    go
+  })
+</script>
+
+<style>
+
+</style>

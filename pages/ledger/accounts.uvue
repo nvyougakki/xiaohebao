@@ -1,0 +1,385 @@
+<template>
+  <scroll-view class="scroll" direction="vertical" :show-scrollbar="false">
+    <view class="page">
+      <view class="total-card">
+        <text class="total-label">账户总资产</text>
+        <text class="total-value">¥{{ totalText }}</text>
+        <view class="total-meta">
+          <text class="total-meta-text">{{ leafAccounts.length }} 个账户</text>
+          <text class="total-meta-text">{{ recordCount }} 笔账单</text>
+        </view>
+      </view>
+
+      <view class="list-header">
+        <text class="list-title">我的账户</text>
+        <text class="list-action" @click="openCreate">＋ 新增</text>
+      </view>
+
+      <view class="account-list">
+        <view v-for="group in groupViews" :key="group.id" class="group-card">
+          <view class="group-row" hover-class="row-active" @click="toggleGroup(group.id)">
+            <view class="account-icon" :style="{ backgroundColor: group.color + '18' }">
+              <text class="account-icon-text" :style="{ color: group.color }">{{ group.icon }}</text>
+            </view>
+            <view class="account-copy">
+              <text class="account-name">{{ group.name }}</text>
+              <text class="account-tag">一级账户 · {{ group.count }} 个二级账户</text>
+            </view>
+            <text class="group-total">¥{{ group.total }}</text>
+            <text class="expand-arrow">{{ group.expanded ? '⌃' : '⌄' }}</text>
+          </view>
+          <view v-if="group.expanded">
+            <view v-for="child in group.children" :key="child.id" class="child-row" hover-class="row-active" @click="openDetail(child.id)">
+              <view class="child-dot" :style="{ backgroundColor: child.color }"></view>
+              <text class="child-name">{{ child.name }}</text>
+              <text class="account-balance" :class="{ minus: child.balance < 0 }">¥{{ formatMoney(child.balance) }}</text>
+              <text class="account-arrow">›</text>
+            </view>
+            <view v-if="group.count == 0" class="child-empty"><text class="child-empty-text">还没有二级账户，点上方「新增」添加</text></view>
+            <view class="group-footer"><text class="group-delete" @click="removeGroup(group.id, group.name)">删除这个一级账户</text></view>
+          </view>
+        </view>
+
+        <view v-if="topLevelLeaves.length > 0" class="leaf-card">
+          <view v-for="item in topLevelLeaves" :key="item.id" class="account-row" hover-class="row-active" @click="openDetail(item.id)">
+            <view class="account-icon" :style="{ backgroundColor: item.color + '18' }">
+              <text class="account-icon-text" :style="{ color: item.color }">{{ item.icon }}</text>
+            </view>
+            <view class="account-copy">
+              <text class="account-name">{{ item.name }}</text>
+              <text class="account-tag">{{ item.isDefault ? '默认账户' : '独立账户' }}</text>
+            </view>
+            <view class="account-right">
+              <text class="account-balance" :class="{ minus: item.balance < 0 }">¥{{ formatMoney(item.balance) }}</text>
+              <text class="account-arrow">›</text>
+            </view>
+          </view>
+        </view>
+
+        <view v-if="accounts.length == 0" class="account-empty"><text class="account-empty-text">还没有账户，点击上方新增</text></view>
+      </view>
+
+      <view class="tip-card">
+        <text class="tip-title">一级账户用于归类</text>
+        <text class="tip-text">例如「网络账户」下面放微信钱包、支付宝，「信用卡」下面放蚂蚁花呗。记账和转账时选择的是二级账户，余额也记在二级账户上，一级账户显示下面所有账户的合计。</text>
+      </view>
+    </view>
+  </scroll-view>
+
+  <view v-if="showCreate" class="mask" @click="closeCreate"></view>
+  <view v-if="showCreate" class="sheet">
+    <view class="sheet-head">
+      <text class="sheet-title">新增账户</text>
+      <text class="sheet-close" @click="closeCreate">×</text>
+    </view>
+    <text class="field-label">账户名称</text>
+    <view class="field-box">
+      <input v-model="nameText" class="field-input" type="text" placeholder="如：微信钱包、蚂蚁花呗" placeholder-class="field-placeholder" :maxlength="8" />
+    </view>
+
+    <text class="field-label">账户类型</text>
+    <view class="level-row">
+      <view class="level-item" :class="{ active: levelIndex == 0 }" @click="levelIndex = 0"><text class="level-text" :class="{ active: levelIndex == 0 }">一级账户</text></view>
+      <view class="level-item" :class="{ active: levelIndex == 1 }" @click="selectChildLevel"><text class="level-text" :class="{ active: levelIndex == 1 }">二级账户</text></view>
+    </view>
+
+    <template v-if="levelIndex == 1">
+      <text class="field-label">所属一级账户</text>
+      <picker :range="groupNames" :value="groupIndex" @change="changeGroup">
+        <view class="field-box picker-box"><text class="field-text">{{ groupNames.length > 0 ? groupNames[groupIndex < groupNames.length ? groupIndex : 0] : '请先创建一级账户' }}</text><text class="field-arrow">›</text></view>
+      </picker>
+      <text class="field-label">初始余额</text>
+      <view class="field-box">
+        <text class="field-currency">¥</text>
+        <input v-model="balanceText" class="field-input balance-input" type="digit" placeholder="0.00" placeholder-class="field-placeholder" :maxlength="12" />
+      </view>
+      <text class="field-hint">初始余额只记录起点，不会生成账单</text>
+    </template>
+    <text v-else class="field-hint">一级账户只用于归类，不记录余额，余额显示为下级合计</text>
+
+    <button class="sheet-save" hover-class="sheet-save-active" @click="createAccount"><text class="sheet-save-text">添加账户</text></button>
+  </view>
+</template>
+
+<script setup lang="ts">
+  import { addAccount, deleteAccount, getAccounts, getAllRecords, initDatabase } from '@/common/ledger/database'
+  import { CATEGORY_COLORS, formatMoney } from '@/common/ledger/model'
+  import type { Account } from '@/common/ledger/model'
+
+  const accounts = ref<Account[]>([])
+  const recordCount = ref(0)
+  const showCreate = ref(false)
+  const nameText = ref('')
+  const balanceText = ref('')
+  const levelIndex = ref(0)
+  const groupIndex = ref(0)
+  const expandedIds = ref<number[]>([])
+  const expandInitialized = ref(false)
+
+  type GroupView = {
+    id: number
+    name: string
+    icon: string
+    color: string
+    total: string
+    count: number
+    expanded: boolean
+    children: Account[]
+  }
+
+  const groupViews = computed((): GroupView[] => {
+    const result: GroupView[] = []
+    for (let i = 0; i < accounts.value.length; i++) {
+      const item = accounts.value[i]
+      if (!item.isGroup) continue
+      const children: Account[] = []
+      let total = 0
+      for (let j = 0; j < accounts.value.length; j++) {
+        const child = accounts.value[j]
+        if (child.isGroup || child.parentId != item.id) continue
+        children.push(child)
+        total += child.balance
+      }
+      result.push({
+        id: item.id,
+        name: item.name,
+        icon: item.icon,
+        color: item.color,
+        total: formatMoney(total),
+        count: children.length,
+        expanded: expandedIds.value.indexOf(item.id) >= 0,
+        children: children
+      })
+    }
+    return result
+  })
+
+  const groupAccounts = computed((): Account[] => {
+    const result: Account[] = []
+    for (let i = 0; i < accounts.value.length; i++) {
+      if (accounts.value[i].isGroup) result.push(accounts.value[i])
+    }
+    return result
+  })
+  const topLevelLeaves = computed((): Account[] => {
+    const result: Account[] = []
+    for (let i = 0; i < accounts.value.length; i++) {
+      const item = accounts.value[i]
+      if (!item.isGroup && item.parentId == 0) result.push(item)
+    }
+    return result
+  })
+  const leafAccounts = computed((): Account[] => {
+    const result: Account[] = []
+    for (let i = 0; i < accounts.value.length; i++) {
+      if (!accounts.value[i].isGroup) result.push(accounts.value[i])
+    }
+    return result
+  })
+  const groupNames = computed((): string[] => {
+    const result: string[] = []
+    const list = groupAccounts.value
+    for (let i = 0; i < list.length; i++) result.push(list[i].name)
+    return result
+  })
+  const totalText = computed((): string => {
+    let total = 0
+    const list = leafAccounts.value
+    for (let i = 0; i < list.length; i++) total += list[i].balance
+    return formatMoney(total)
+  })
+
+  function toggleGroup(groupId: number): void {
+    if (expandedIds.value.indexOf(groupId) >= 0) {
+      expandedIds.value = expandedIds.value.filter((id: number): boolean => id != groupId)
+    } else {
+      expandedIds.value = expandedIds.value.concat([groupId])
+    }
+  }
+
+  async function loadData(): Promise<void> {
+    try {
+      await initDatabase()
+      accounts.value = await getAccounts()
+      if (!expandInitialized.value) {
+        const ids: number[] = []
+        for (let i = 0; i < accounts.value.length; i++) {
+          if (accounts.value[i].isGroup) ids.push(accounts.value[i].id)
+        }
+        expandedIds.value = ids
+        expandInitialized.value = true
+      }
+      const records = await getAllRecords()
+      recordCount.value = records.length
+    } catch (error) {
+      console.error('读取账户失败', error)
+      uni.showToast({ title: '账户读取失败', icon: 'none' })
+    }
+  }
+
+  function openCreate(): void {
+    nameText.value = ''
+    balanceText.value = ''
+    levelIndex.value = groupAccounts.value.length > 0 ? 1 : 0
+    groupIndex.value = 0
+    showCreate.value = true
+  }
+
+  function closeCreate(): void {
+    showCreate.value = false
+  }
+
+  function selectChildLevel(): void {
+    if (groupAccounts.value.length == 0) {
+      uni.showToast({ title: '请先创建一级账户', icon: 'none' })
+      return
+    }
+    levelIndex.value = 1
+  }
+
+  function changeGroup(event: UniPickerChangeEvent): void {
+    groupIndex.value = Number(event.detail.value)
+  }
+
+  async function createAccount(): Promise<void> {
+    const name = nameText.value.trim()
+    if (name.length == 0) {
+      uni.showToast({ title: '请输入账户名称', icon: 'none' })
+      return
+    }
+    const isGroup = levelIndex.value == 0
+    let parentId = 0
+    let cents = 0
+    if (isGroup) {
+      for (let i = 0; i < accounts.value.length; i++) {
+        if (accounts.value[i].name == name) {
+          uni.showToast({ title: '账户名称已存在', icon: 'none' })
+          return
+        }
+      }
+    } else {
+      const groups = groupAccounts.value
+      if (groups.length == 0) {
+        uni.showToast({ title: '请先创建一级账户', icon: 'none' })
+        return
+      }
+      parentId = groups[groupIndex.value < groups.length ? groupIndex.value : 0].id
+      const balance = Number(balanceText.value)
+      if (balanceText.value.trim().length == 0 || isNaN(balance)) {
+        uni.showToast({ title: '请输入有效余额', icon: 'none' })
+        return
+      }
+      if (Math.abs(balance) > 99999999) {
+        uni.showToast({ title: '余额超出范围', icon: 'none' })
+        return
+      }
+      cents = Math.round(balance * 100)
+    }
+    try {
+      const color = CATEGORY_COLORS[(accounts.value.length + (isGroup ? 0 : 2)) % CATEGORY_COLORS.length]
+      await addAccount(name, cents, color, parentId, isGroup)
+      closeCreate()
+      await loadData()
+      uni.showToast({ title: '账户已添加', icon: 'success' })
+    } catch (error) {
+      console.error('添加账户失败', error)
+      uni.showToast({ title: '账户名称已存在', icon: 'none' })
+    }
+  }
+
+  function removeGroup(groupId: number, groupName: string): void {
+    let count = 0
+    for (let i = 0; i < accounts.value.length; i++) {
+      const item = accounts.value[i]
+      if (!item.isGroup && item.parentId == groupId) count++
+    }
+    uni.showModal({
+      title: '删除一级账户',
+      content: count > 0 ? `删除「${groupName}」会同时删除其下 ${count} 个二级账户，已有账单会保留。` : `确定删除「${groupName}」吗？`,
+      confirmColor: '#EF6A75',
+      success: async (result) => {
+        if (!result.confirm) return
+        try {
+          await deleteAccount(groupId)
+          await loadData()
+          uni.showToast({ title: '已删除', icon: 'success' })
+        } catch (error) {
+          console.error('删除账户失败', error)
+          uni.showToast({ title: '删除失败，请重试', icon: 'none' })
+        }
+      }
+    })
+  }
+
+  function openDetail(id: number): void {
+    uni.navigateTo({ url: `/pages/ledger/account-detail?id=${id}` })
+  }
+
+  onPageShow(() => loadData())
+</script>
+
+<style>
+  page { background-color: #F6F7FB; }
+  .scroll { flex: 1; background-color: #F6F7FB; }
+  .page { padding: 16px 16px 35px 16px; }
+  .total-card { padding: 22px; border-radius: 22px; background-image: linear-gradient(to bottom right, #625BF6, #8A7BF0); }
+  .total-label { color: #E4E1FF; font-size: 12px; }
+  .total-value { color: #FFFFFF; font-size: 36px; font-weight: 600; margin-top: 8px; }
+  .total-meta { flex-direction: row; justify-content: space-between; margin-top: 12px; }
+  .total-meta-text { color: #E7E5FF; font-size: 11px; }
+  .list-header { flex-direction: row; align-items: center; justify-content: space-between; margin: 24px 2px 10px 2px; }
+  .list-title { color: #303143; font-size: 16px; font-weight: 600; }
+  .list-action { color: #625BF6; font-size: 12px; padding: 5px 0 5px 10px; }
+  .account-list { border-radius: 20px; }
+  .group-card { margin-bottom: 12px; border-radius: 18px; background-color: #FFFFFF; overflow: hidden; }
+  .leaf-card { margin-bottom: 12px; border-radius: 18px; background-color: #FFFFFF; overflow: hidden; }
+  .group-row { min-height: 64px; flex-direction: row; align-items: center; padding: 12px 16px; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #F0F0F6; }
+  .group-total { color: #625BF6; font-size: 14px; font-weight: 600; }
+  .expand-arrow { width: 24px; text-align: right; color: #8F91A2; font-size: 15px; padding: 8px 0 8px 10px; }
+  .group-footer { align-items: center; padding: 10px 0 12px 0; }
+  .group-delete { color: #E3616C; font-size: 11px; padding: 4px 12px; }
+  .child-row { min-height: 62px; flex-direction: row; align-items: center; padding: 10px 16px 10px 30px; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #F5F5F9; }
+  .child-dot { width: 8px; height: 8px; border-radius: 4px; margin-right: 10px; }
+  .child-name { flex: 1; color: #40414F; font-size: 14px; }
+  .child-empty { padding: 14px 16px 16px 30px; }
+  .child-empty-text { color: #AFB1BE; font-size: 11px; }
+  .account-row { min-height: 72px; flex-direction: row; align-items: center; padding: 12px 16px; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #F3F3F7; }
+  .row-active { background-color: #F8F7FF; }
+  .account-icon { width: 44px; height: 44px; border-radius: 14px; align-items: center; justify-content: center; }
+  .account-icon-text { font-size: 17px; font-weight: 600; }
+  .account-copy { flex: 1; margin-left: 12px; }
+  .account-name { color: #37384A; font-size: 15px; font-weight: 500; }
+  .account-tag { color: #AFB1BE; font-size: 10px; margin-top: 5px; }
+  .account-right { flex-direction: row; align-items: center; }
+  .account-balance { color: #292A38; font-size: 15px; font-weight: 600; }
+  .account-balance.minus { color: #E3616C; }
+  .account-arrow { color: #B7B9C4; font-size: 22px; margin-left: 7px; }
+  .account-empty { padding: 30px 0; align-items: center; }
+  .account-empty-text { color: #A0A2B0; font-size: 12px; }
+  .tip-card { padding: 16px 17px; margin-top: 14px; border-radius: 16px; background-color: #EEECFF; }
+  .tip-title { color: #625BD0; font-size: 12px; font-weight: 600; }
+  .tip-text { color: #77758C; font-size: 11px; line-height: 19px; margin-top: 6px; }
+  .mask { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: #00000055; }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; padding: 20px 18px calc(20px + var(--uni-safe-area-inset-bottom)) 18px; border-top-left-radius: 24px; border-top-right-radius: 24px; background-color: #FFFFFF; }
+  .sheet-head { flex-direction: row; align-items: center; justify-content: space-between; }
+  .sheet-title { color: #2C2D3E; font-size: 17px; font-weight: 600; }
+  .sheet-close { color: #B1B3BE; font-size: 26px; line-height: 26px; padding: 0 4px; }
+  .field-label { color: #777A8D; font-size: 12px; margin-top: 16px; }
+  .field-box { height: 48px; flex-direction: row; align-items: center; padding: 0 14px; margin-top: 8px; border-radius: 13px; background-color: #F6F6FA; }
+  .picker-box { justify-content: space-between; }
+  .field-text { color: #303143; font-size: 14px; }
+  .field-arrow { color: #AFB1BE; font-size: 18px; }
+  .field-currency { color: #4C4E61; font-size: 17px; margin-right: 7px; }
+  .field-input { flex: 1; height: 46px; color: #303143; font-size: 15px; }
+  .field-placeholder { color: #B3B5C0; }
+  .balance-input { font-size: 20px; font-weight: 600; }
+  .field-hint { color: #AFB1BE; font-size: 10px; margin-top: 8px; }
+  .level-row { flex-direction: row; margin-top: 8px; padding: 4px; border-radius: 12px; background-color: #F0F0F6; }
+  .level-item { flex: 1; height: 34px; border-radius: 9px; align-items: center; justify-content: center; }
+  .level-item.active { background-color: #FFFFFF; }
+  .level-text { color: #858797; font-size: 12px; }
+  .level-text.active { color: #5C54D9; font-weight: 600; }
+  .sheet-save { height: 48px; line-height: 48px; padding: 0; margin-top: 20px; border-radius: 15px; background-color: #6C63FF; }
+  .sheet-save-active { background-color: #584FD8; }
+  .sheet-save-text { color: #FFFFFF; font-size: 15px; font-weight: 600; line-height: 48px; }
+</style>

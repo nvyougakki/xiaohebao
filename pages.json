@@ -1,0 +1,110 @@
+{
+  "pages": [
+    {
+      "path": "pages/ledger/home",
+      "style": {
+        "navigationBarTitleText": "分厘记账",
+        "navigationStyle": "custom",
+        "backgroundColor": "#625BF6"
+      }
+    },
+    {
+      "path": "pages/ledger/stats",
+      "style": {
+        "navigationBarTitleText": "收支统计"
+      }
+    },
+    {
+      "path": "pages/ledger/accounts",
+      "style": {
+        "navigationBarTitleText": "账户"
+      }
+    },
+    {
+      "path": "pages/ledger/profile",
+      "style": {
+        "navigationBarTitleText": "我的"
+      }
+    },
+    {
+      "path": "pages/ledger/edit",
+      "style": {
+        "navigationBarTitleText": "记一笔"
+      }
+    },
+    {
+      "path": "pages/ledger/budget",
+      "style": {
+        "navigationBarTitleText": "月度预算"
+      }
+    },
+    {
+      "path": "pages/ledger/categories",
+      "style": {
+        "navigationBarTitleText": "分类管理"
+      }
+    },
+    {
+      "path": "pages/ledger/account-detail",
+      "style": {
+        "navigationBarTitleText": "账户详情"
+      }
+    },
+    {
+      "path": "pages/ledger/database",
+      "style": {
+        "navigationBarTitleText": "数据库管理"
+      }
+    }
+  ],
+  "globalStyle": {
+    "navigationBarTitleText": "分厘记账",
+    "navigationBarTextStyle": "black",
+    "navigationBarBackgroundColor": "#F6F7FB",
+    "backgroundColor": "#F6F7FB",
+    "backgroundTextStyle": "dark",
+    "animationDuration": 180
+  },
+  "tabBar": {
+    "color": "#9295A5",
+    "selectedColor": "#625BF6",
+    "borderStyle": "white",
+    "backgroundColor": "#FFFFFF",
+    "list": [
+      {
+        "pagePath": "pages/ledger/home",
+        "iconPath": "static/tabbar/home.png",
+        "selectedIconPath": "static/tabbar/home-active.png",
+        "text": "首页"
+      },
+      {
+        "pagePath": "pages/ledger/stats",
+        "iconPath": "static/tabbar/stats.png",
+        "selectedIconPath": "static/tabbar/stats-active.png",
+        "text": "统计"
+      },
+      {
+        "pagePath": "pages/ledger/accounts",
+        "iconPath": "static/tabbar/account.png",
+        "selectedIconPath": "static/tabbar/account-active.png",
+        "text": "账户"
+      },
+      {
+        "pagePath": "pages/ledger/profile",
+        "iconPath": "static/tabbar/profile.png",
+        "selectedIconPath": "static/tabbar/profile-active.png",
+        "text": "我的"
+      }
+    ]
+  },
+  "condition": {
+    "current": 0,
+    "list": [
+      {
+        "name": "分厘记账",
+        "path": "pages/ledger/home",
+        "query": ""
+      }
+    ]
+  }
+}

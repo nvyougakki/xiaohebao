@@ -1,0 +1,491 @@
+<template>
+  <view class="root">
+    <view class="header">
+      <view class="type-switch">
+        <view class="type-option" :class="{ active: mode == 'expense' }" @click="changeType('expense')"><text class="type-text" :class="{ active: mode == 'expense' }">支出</text></view>
+        <view class="type-option" :class="{ active: mode == 'income' }" @click="changeType('income')"><text class="type-text" :class="{ active: mode == 'income' }">收入</text></view>
+        <view v-if="recordId == 0" class="type-option" :class="{ active: mode == 'transfer' }" @click="changeType('transfer')"><text class="type-text" :class="{ active: mode == 'transfer' }">转账</text></view>
+      </view>
+
+      <view class="amount-card">
+        <text class="amount-label">{{ mode == 'transfer' ? '转账金额' : '金额' }}</text>
+        <view class="amount-row">
+          <text class="amount-currency">¥</text>
+          <text class="amount-value" :class="{ empty: expression.length == 0 }">{{ displayAmount }}</text>
+        </view>
+        <text v-if="previewText.length > 0" class="amount-preview">{{ previewText }}</text>
+      </view>
+    </view>
+
+    <scroll-view class="scroll" direction="vertical" :show-scrollbar="false">
+      <view class="page">
+        <view v-if="mode != 'transfer'" class="form-card">
+          <view class="card-heading"><text class="card-title">选择分类</text><text class="category-count">{{ leafOptions.length }} 个细分</text></view>
+          <scroll-view class="root-scroll" direction="horizontal" :show-scrollbar="false">
+            <view class="root-row">
+              <view v-for="item in rootCategories" :key="item.id" class="root-chip" :class="{ active: selectedRootId == item.id }" @click="selectRoot(item.id)">
+                <text class="root-chip-text" :class="{ active: selectedRootId == item.id }">{{ item.name }}</text>
+              </view>
+            </view>
+          </scroll-view>
+          <view class="category-grid">
+            <view v-for="item in leafOptions" :key="item.id" class="category-item" @click="selectedCategoryId = item.id">
+              <view class="category-icon" :style="{ backgroundColor: selectedCategoryId == item.id ? item.color : item.color + '18' }">
+                <text class="category-icon-text" :style="{ color: selectedCategoryId == item.id ? '#FFFFFF' : item.color }">{{ item.icon }}</text>
+              </view>
+              <text class="category-name" :class="{ selected: selectedCategoryId == item.id }">{{ item.name }}</text>
+            </view>
+          </view>
+          <view v-if="leafOptions.length == 0" class="category-empty"><text class="category-empty-text">暂无分类，请先到“我的-分类管理”添加</text></view>
+        </view>
+
+        <view v-else class="form-card transfer-card">
+          <view class="transfer-line">
+            <view class="transfer-side">
+              <text class="transfer-label">转出</text>
+              <picker :range="accountNames" :value="fromIndex" @change="changeFrom">
+                <view class="transfer-account"><text class="transfer-account-text">{{ fromAccountLabel }}</text><text class="transfer-arrow">›</text></view>
+              </picker>
+            </view>
+            <text class="transfer-icon">→</text>
+            <view class="transfer-side">
+              <text class="transfer-label">转入</text>
+              <picker :range="accountNames" :value="toIndex" @change="changeTo">
+                <view class="transfer-account"><text class="transfer-account-text">{{ toAccountLabel }}</text><text class="transfer-arrow">›</text></view>
+              </picker>
+            </view>
+          </view>
+          <text class="transfer-tip">转账只调整两个账户余额，不计入收支统计</text>
+        </view>
+      </view>
+    </scroll-view>
+
+    <view class="panel">
+      <view class="note-row">
+        <text class="note-label">备注</text>
+        <input v-model="note" class="note-input" type="text" placeholder="写点什么（选填）" placeholder-class="note-placeholder" :maxlength="50" />
+      </view>
+      <scroll-view class="chips-scroll" direction="horizontal" :show-scrollbar="false">
+        <view class="chips-row">
+          <picker mode="date" :value="occurredDate" @change="changeDate">
+            <view class="chip"><text class="chip-text">{{ occurredDate }}</text></view>
+          </picker>
+          <picker mode="time" :value="occurredTime" @change="changeTime">
+            <view class="chip"><text class="chip-text">{{ occurredTime }}</text></view>
+          </picker>
+          <picker v-if="mode != 'transfer'" :range="accountLabels" :value="accountIndex" @change="changeAccount">
+            <view class="chip"><text class="chip-text">{{ currentAccountLabel }}</text></view>
+          </picker>
+          <view v-if="mode != 'transfer'" class="chip chip-static"><text class="chip-text">{{ selectedCategoryName }}</text></view>
+          <view v-if="recordId > 0" class="chip chip-danger" @click="removeRecord"><text class="chip-danger-text">删除</text></view>
+        </view>
+      </scroll-view>
+      <ledger-keyboard :value="expression" @update="onExpressionUpdate" @done="save"></ledger-keyboard>
+    </view>
+  </view>
+</template>
+
+<script setup lang="ts">
+  import { deleteRecord, getCategories, getLeafAccounts, getRecord, initDatabase, saveRecord, saveTransfer } from '@/common/ledger/database'
+  import { currentDate, currentTime, evaluateExpression, formatMoney } from '@/common/ledger/model'
+  import type { Account, Category, LedgerRecord, RecordType, Transfer } from '@/common/ledger/model'
+
+  const accounts = ref<Account[]>([])
+  const recordId = ref(0)
+  const mode = ref<'expense' | 'income' | 'transfer'>('expense')
+  const currentType = computed((): RecordType => mode.value == 'income' ? 'income' : 'expense')
+  const fromIndex = ref(0)
+  const toIndex = ref(1)
+  const categories = ref<Category[]>([])
+  const selectedRootId = ref(0)
+  const selectedCategoryId = ref(0)
+  const expression = ref('')
+  const occurredDate = ref(currentDate())
+  const occurredTime = ref(currentTime())
+  const accountIndex = ref(0)
+  const presetAccountId = ref(0)
+  const note = ref('')
+  const isSaving = ref(false)
+
+  const accountNames = computed((): string[] => {
+    const result: string[] = []
+    for (let i = 0; i < accounts.value.length; i++) result.push(accounts.value[i].name)
+    return result
+  })
+  const accountLabels = computed((): string[] => {
+    const result: string[] = []
+    for (let i = 0; i < accounts.value.length; i++) {
+      const item = accounts.value[i]
+      result.push(`${item.name}（¥${formatMoney(item.balance)}）`)
+    }
+    return result
+  })
+  const currentAccountLabel = computed((): string => {
+    const list = accounts.value
+    if (list.length == 0) return '暂无账户'
+    const index = accountIndex.value < list.length ? accountIndex.value : 0
+    return list[index].name
+  })
+  const fromAccountLabel = computed((): string => {
+    const list = accounts.value
+    if (list.length == 0) return '暂无账户'
+    const index = fromIndex.value < list.length ? fromIndex.value : 0
+    return list[index].name
+  })
+  const toAccountLabel = computed((): string => {
+    const list = accounts.value
+    if (list.length == 0) return '暂无账户'
+    const index = toIndex.value < list.length ? toIndex.value : 0
+    return list[index].name
+  })
+  const displayAmount = computed((): string => {
+    return expression.value.length == 0 ? '0.00' : expression.value
+  })
+  const previewText = computed((): string => {
+    const text = expression.value
+    if (text.indexOf('+') < 0 && text.indexOf('-') < 0 && text.indexOf('×') < 0 && text.indexOf('÷') < 0) return ''
+    return `= ¥${formatMoney(Math.round(evaluateExpression(text) * 100))}`
+  })
+  const selectedCategoryName = computed((): string => {
+    const item = selectedCategory.value
+    return item == null ? '未选择分类' : item.name
+  })
+  const rootCategories = computed((): Category[] => {
+    const result: Category[] = []
+    for (let i = 0; i < categories.value.length; i++) {
+      const item = categories.value[i]
+      if (item.type == currentType.value && item.parentId == 0) result.push(item)
+    }
+    return result
+  })
+  const leafOptions = computed((): Category[] => {
+    const result: Category[] = []
+    const list = categories.value
+    for (let i = 0; i < list.length; i++) {
+      const item = list[i]
+      if (item.type != currentType.value) continue
+      if (item.id == selectedRootId.value) {
+        result.push(item)
+      } else if (item.parentId == selectedRootId.value) {
+        result.push(item)
+      }
+    }
+    return result
+  })
+  const selectedCategory = computed((): Category | null => {
+    const list = categories.value
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].id == selectedCategoryId.value) return list[i]
+    }
+    return null
+  })
+
+  function amountValue(): number {
+    return evaluateExpression(expression.value)
+  }
+
+  async function loadPage(): Promise<void> {
+    try {
+      await initDatabase()
+      const expense = await getCategories('expense')
+      const income = await getCategories('income')
+      categories.value = expense.concat(income)
+      accounts.value = await getLeafAccounts()
+      if (recordId.value > 0) {
+        const record = await getRecord(recordId.value)
+        if (record == null) {
+          uni.showToast({ title: '记录不存在', icon: 'none' })
+          finishPage()
+          return
+        }
+        mode.value = record.type
+        expression.value = (record.amount / 100).toFixed(2)
+        occurredDate.value = record.occurredAt.substring(0, 10)
+        occurredTime.value = record.occurredAt.length >= 16 ? record.occurredAt.substring(11, 16) : currentTime()
+        note.value = record.note
+        let accountFound = false
+        for (let i = 0; i < accounts.value.length; i++) {
+          const item = accounts.value[i]
+          if ((record.accountId > 0 && item.id == record.accountId) || (record.accountId == 0 && item.name == record.account)) {
+            accountIndex.value = i
+            accountFound = true
+          }
+        }
+        if (!accountFound) accountIndex.value = 0
+        let found: Category | null = null
+        for (let i = 0; i < categories.value.length; i++) {
+          const item = categories.value[i]
+          if (item.type == record.type && item.name == record.category) found = item
+        }
+        if (found == null) {
+          const snapshot: Category = { id: -1, name: record.category, type: record.type, icon: record.icon, color: record.color, isDefault: false, parentId: 0 }
+          categories.value.push(snapshot)
+          selectedRootId.value = -1
+          selectedCategoryId.value = -1
+        } else {
+          selectedRootId.value = found.parentId == 0 ? found.id : found.parentId
+          selectedCategoryId.value = found.id
+        }
+        uni.setNavigationBarTitle({ title: '编辑账单' })
+      } else {
+        if (presetAccountId.value > 0) {
+          for (let i = 0; i < accounts.value.length; i++) {
+            if (accounts.value[i].id == presetAccountId.value) accountIndex.value = i
+          }
+        }
+        fromIndex.value = accountIndex.value < accounts.value.length ? accountIndex.value : 0
+        toIndex.value = accounts.value.length > 1 ? (fromIndex.value == 0 ? 1 : 0) : 0
+        const roots = rootCategories.value
+        if (roots.length > 0) {
+          selectRoot(roots[0].id)
+        }
+      }
+    } catch (error) {
+      console.error('初始化记账页面失败', error)
+      uni.showToast({ title: '数据初始化失败，请重试', icon: 'none' })
+    }
+  }
+
+  function selectRoot(id: number): void {
+    selectedRootId.value = id
+    const list = categories.value
+    let firstLeafId = id
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].parentId == id) {
+        firstLeafId = list[i].id
+        break
+      }
+    }
+    selectedCategoryId.value = firstLeafId
+  }
+
+  function changeType(type: 'expense' | 'income' | 'transfer'): void {
+    if (mode.value == type) return
+    mode.value = type
+    if (type == 'transfer') {
+      if (fromIndex.value >= accounts.value.length) fromIndex.value = 0
+      if (toIndex.value >= accounts.value.length || toIndex.value == fromIndex.value) {
+        toIndex.value = accounts.value.length > 1 ? (fromIndex.value == 0 ? 1 : 0) : 0
+      }
+      return
+    }
+    const roots = rootCategories.value
+    if (roots.length > 0) {
+      selectRoot(roots[0].id)
+    } else {
+      selectedRootId.value = 0
+      selectedCategoryId.value = 0
+    }
+  }
+
+  function onExpressionUpdate(value: string): void {
+    expression.value = value
+  }
+
+  function changeDate(event: UniPickerChangeEvent): void {
+    occurredDate.value = (event.detail.value as string).replace('/', '-')
+  }
+
+  function changeTime(event: UniPickerChangeEvent): void {
+    occurredTime.value = event.detail.value as string
+  }
+
+  function changeAccount(event: UniPickerChangeEvent): void {
+    accountIndex.value = Number(event.detail.value)
+  }
+
+  function changeFrom(event: UniPickerChangeEvent): void {
+    fromIndex.value = Number(event.detail.value)
+  }
+
+  function changeTo(event: UniPickerChangeEvent): void {
+    toIndex.value = Number(event.detail.value)
+  }
+
+  async function save(): Promise<void> {
+    if (isSaving.value) return
+    if (mode.value == 'transfer') {
+      await saveTransferFlow()
+      return
+    }
+    const amount = amountValue()
+    if (expression.value.length == 0 || isNaN(amount) || amount <= 0) {
+      uni.showToast({ title: '请输入有效金额', icon: 'none' })
+      return
+    }
+    if (amount > 99999999) {
+      uni.showToast({ title: '单笔金额超出范围', icon: 'none' })
+      return
+    }
+    const category = selectedCategory.value
+    if (category == null) {
+      uni.showToast({ title: '请选择分类', icon: 'none' })
+      return
+    }
+    if (accounts.value.length == 0) {
+      uni.showToast({ title: '请先在账户页添加账户', icon: 'none' })
+      return
+    }
+    const account = accounts.value[accountIndex.value < accounts.value.length ? accountIndex.value : 0]
+    isSaving.value = true
+    try {
+      const record: LedgerRecord = {
+        id: recordId.value,
+        type: currentType.value,
+        amount: Math.round(amount * 100),
+        category: category.name,
+        icon: category.icon,
+        color: category.color,
+        note: note.value.trim(),
+        account: account.name,
+        accountId: account.id,
+        occurredAt: `${occurredDate.value} ${occurredTime.value}`,
+        createdAt: Date.now()
+      }
+      await saveRecord(record)
+      uni.showToast({ title: recordId.value > 0 ? '修改已保存' : '记账成功', icon: 'success' })
+      setTimeout(() => finishPage(), 350)
+    } catch (error) {
+      console.error('保存账单失败', error)
+      uni.showToast({ title: '保存失败，请重试', icon: 'none' })
+    } finally {
+      isSaving.value = false
+    }
+  }
+
+  async function saveTransferFlow(): Promise<void> {
+    const amount = amountValue()
+    if (expression.value.length == 0 || isNaN(amount) || amount <= 0) {
+      uni.showToast({ title: '请输入有效金额', icon: 'none' })
+      return
+    }
+    if (amount > 99999999) {
+      uni.showToast({ title: '单笔金额超出范围', icon: 'none' })
+      return
+    }
+    if (accounts.value.length < 2) {
+      uni.showToast({ title: '至少需要两个账户', icon: 'none' })
+      return
+    }
+    const from = accounts.value[fromIndex.value < accounts.value.length ? fromIndex.value : 0]
+    const to = accounts.value[toIndex.value < accounts.value.length ? toIndex.value : 0]
+    if (from.id == to.id) {
+      uni.showToast({ title: '转出与转入账户不能相同', icon: 'none' })
+      return
+    }
+    isSaving.value = true
+    try {
+      const transfer: Transfer = {
+        id: 0,
+        amount: Math.round(amount * 100),
+        fromAccountId: from.id,
+        fromAccount: from.name,
+        toAccountId: to.id,
+        toAccount: to.name,
+        note: note.value.trim(),
+        occurredAt: `${occurredDate.value} ${occurredTime.value}`,
+        createdAt: Date.now()
+      }
+      await saveTransfer(transfer)
+      uni.showToast({ title: '转账成功', icon: 'success' })
+      setTimeout(() => finishPage(), 350)
+    } catch (error) {
+      console.error('保存转账失败', error)
+      uni.showToast({ title: '转账失败，请重试', icon: 'none' })
+    } finally {
+      isSaving.value = false
+    }
+  }
+
+  function removeRecord(): void {
+    uni.showModal({
+      title: '删除账单',
+      content: '删除后无法恢复，确定删除这条记录吗？',
+      confirmColor: '#EF6A75',
+      success: async (result) => {
+        if (!result.confirm) return
+        try {
+          await deleteRecord(recordId.value)
+          uni.showToast({ title: '已删除', icon: 'success' })
+          setTimeout(() => finishPage(), 250)
+        } catch (error) {
+          console.error('删除账单失败', error)
+          uni.showToast({ title: '删除失败，请重试', icon: 'none' })
+        }
+      }
+    })
+  }
+
+  function finishPage(): void {
+    uni.navigateBack({ fail: () => uni.switchTab({ url: '/pages/ledger/home' }) })
+  }
+
+  onLoad((options: OnLoadOptions) => {
+    const id = options['id']
+    if (id != null) recordId.value = Number(id)
+    const date = options['date']
+    if (date != null && date.length == 10) occurredDate.value = date
+    const accountId = options['accountId']
+    if (accountId != null) presetAccountId.value = Number(accountId)
+    loadPage()
+  })
+</script>
+
+<style>
+  page { background-color: #F6F7FB; }
+  .root { flex: 1; flex-direction: column; background-color: #F6F7FB; }
+  .header { padding: 12px 16px 0 16px; background-color: #F6F7FB; }
+  .scroll { flex: 1; background-color: #F6F7FB; }
+  .page { padding: 12px 16px 10px 16px; }
+  .type-switch { flex-direction: row; padding: 4px; border-radius: 14px; background-color: #E9EAF1; }
+  .type-option { flex: 1; height: 38px; align-items: center; justify-content: center; border-radius: 11px; }
+  .type-option.active { background-color: #FFFFFF; }
+  .type-text { color: #858797; font-size: 14px; }
+  .type-text.active { color: #5D55D8; font-weight: 600; }
+  .amount-card { padding: 16px 20px; margin-top: 12px; border-radius: 20px; background-color: #FFFFFF; }
+  .amount-label { color: #9295A5; font-size: 12px; }
+  .amount-row { flex-direction: row; align-items: center; margin-top: 6px; }
+  .amount-currency { color: #2C2D3E; font-size: 26px; font-weight: 500; margin-right: 9px; }
+  .amount-value { flex: 1; color: #262738; font-size: 36px; font-weight: 600; }
+  .amount-value.empty { color: #D4D5DD; }
+  .amount-preview { color: #6C63FF; font-size: 13px; margin-top: 6px; }
+  .form-card { margin-top: 0; padding: 18px; border-radius: 20px; background-color: #FFFFFF; }
+  .card-heading { flex-direction: row; align-items: center; justify-content: space-between; }
+  .card-title { color: #323346; font-size: 15px; font-weight: 600; }
+  .category-count { color: #A0A2B0; font-size: 11px; }
+  .root-scroll { margin-top: 12px; }
+  .root-row { flex-direction: row; padding: 2px 0; }
+  .root-chip { padding: 7px 14px; margin-right: 8px; border-radius: 12px; background-color: #F4F4F9; }
+  .root-chip.active { background-color: #6C63FF; }
+  .root-chip-text { color: #70738A; font-size: 12px; }
+  .root-chip-text.active { color: #FFFFFF; font-weight: 600; }
+  .category-grid { flex-direction: row; flex-wrap: wrap; margin-top: 4px; }
+  .category-item { width: 20%; align-items: center; padding: 8px 0; }
+  .category-icon { width: 38px; height: 38px; border-radius: 12px; align-items: center; justify-content: center; }
+  .category-icon-text { font-size: 14px; font-weight: 600; }
+  .category-name { color: #777A8D; font-size: 10px; margin-top: 5px; }
+  .category-name.selected { color: #5048C9; font-weight: 600; }
+  .category-empty { padding: 22px 0; align-items: center; }
+  .category-empty-text { color: #9295A5; font-size: 12px; }
+  .transfer-card { padding: 18px; }
+  .transfer-line { flex-direction: row; align-items: center; }
+  .transfer-side { flex: 1; }
+  .transfer-label { color: #9295A5; font-size: 11px; }
+  .transfer-account { flex-direction: row; align-items: center; margin-top: 6px; padding: 10px 12px; border-radius: 12px; background-color: #F6F6FA; }
+  .transfer-account-text { flex: 1; color: #303143; font-size: 14px; font-weight: 500; }
+  .transfer-arrow { color: #AFB1BE; font-size: 18px; }
+  .transfer-icon { color: #6C63FF; font-size: 18px; padding: 0 10px; }
+  .transfer-tip { color: #AFB1BE; font-size: 10px; margin-top: 12px; }
+  .panel { background-color: #FFFFFF; padding-top: 8px; border-top-left-radius: 18px; border-top-right-radius: 18px; }
+  .note-row { flex-direction: row; align-items: center; padding: 0 16px 8px 16px; }
+  .note-label { width: 40px; color: #8B8D9E; font-size: 13px; }
+  .note-input { flex: 1; height: 36px; color: #303143; font-size: 14px; }
+  .note-placeholder { color: #B3B5C0; }
+  .chips-scroll { margin-bottom: 4px; }
+  .chips-row { flex-direction: row; padding: 0 16px 6px 16px; }
+  .chip { padding: 6px 12px; margin-right: 8px; border-radius: 20px; background-color: #F4F4F9; }
+  .chip-static { background-color: #EFEEFF; }
+  .chip-text { color: #55576B; font-size: 12px; }
+  .chip-danger { background-color: #FDEEEF; }
+  .chip-danger-text { color: #E3616C; font-size: 12px; }
+</style>

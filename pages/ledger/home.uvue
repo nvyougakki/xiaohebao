@@ -1,0 +1,265 @@
+<template>
+  <view class="root">
+    <view class="header">
+      <view class="header-inner">
+        <view class="brand-mark"><text class="brand-mark-text">分</text></view>
+        <view class="brand-copy">
+          <text class="brand-name">分厘记账</text>
+          <text class="brand-slogan">每一分，都有迹可循</text>
+        </view>
+        <view class="local-badge"><text class="local-badge-text">本地存储</text></view>
+      </view>
+    </view>
+
+    <scroll-view class="scroll" direction="vertical" :show-scrollbar="false">
+      <view class="body">
+        <view class="summary-card">
+          <view class="month-switcher">
+            <text class="month-arrow" @click="changeMonth(-1)">‹</text>
+            <text class="month-title">{{ monthText }}</text>
+            <text class="month-arrow" @click="changeMonth(1)">›</text>
+          </view>
+          <text class="expense-label">本月支出</text>
+          <view class="expense-amount-row">
+            <text class="currency">¥</text>
+            <text class="expense-amount">{{ expenseText }}</text>
+          </view>
+          <view class="summary-row">
+            <view class="summary-item">
+              <text class="summary-label">收入</text>
+              <text class="summary-value income">+¥{{ incomeText }}</text>
+            </view>
+            <view class="summary-divider"></view>
+            <view class="summary-item">
+              <text class="summary-label">结余</text>
+              <text class="summary-value">¥{{ balanceText }}</text>
+            </view>
+            <view class="summary-divider"></view>
+            <view class="summary-item">
+              <text class="summary-label">记账</text>
+              <text class="summary-value">{{ summary.count }} 笔</text>
+            </view>
+          </view>
+        </view>
+
+        <view class="budget-card" hover-class="card-active" @click="openBudget">
+          <view class="section-heading">
+            <view>
+              <text class="section-title">月度预算</text>
+              <text class="section-caption">{{ budgetCaption }}</text>
+            </view>
+            <text class="section-action">{{ budget > 0 ? '调整' : '去设置' }} ›</text>
+          </view>
+          <template v-if="budget > 0">
+            <view class="budget-values">
+              <text class="budget-remaining">¥{{ remainingText }}</text>
+              <text class="budget-total">预算 ¥{{ budgetText }}</text>
+            </view>
+            <view class="progress-track">
+              <view class="progress-value" :class="{ over: isOverBudget }" :style="{ width: progressWidth + '%' }"></view>
+            </view>
+            <text class="budget-tip" :class="{ over: isOverBudget }">{{ budgetTip }}</text>
+          </template>
+          <view v-else class="budget-empty">
+            <text class="budget-empty-text">设定预算，更从容地安排每一笔支出</text>
+          </view>
+        </view>
+
+        <view class="insight-row">
+          <view class="insight-card">
+            <text class="insight-value">{{ activeDays }}</text>
+            <text class="insight-label">本月记账天数</text>
+          </view>
+          <view class="insight-card insight-card-right">
+            <text class="insight-value">{{ todayCount }}</text>
+            <text class="insight-label">今日记账笔数</text>
+          </view>
+        </view>
+
+        <view class="recent-header">
+          <text class="recent-title">最近账单</text>
+          <text class="recent-more" @click="openRecords">查看全部 ›</text>
+        </view>
+
+        <view v-if="recentRecords.length > 0" class="record-card">
+          <ledger-record v-for="item in recentRecords" :key="item.id" :record="item" @click="openRecord" />
+        </view>
+        <view v-else class="empty-card">
+          <view class="empty-symbol"><text class="empty-symbol-text">记</text></view>
+          <text class="empty-title">{{ isLoading ? '正在读取账单' : '还没有账单记录' }}</text>
+          <text class="empty-desc">{{ isLoading ? '请稍候' : '从一笔小小的记录开始吧' }}</text>
+          <button v-if="!isLoading" class="empty-button" @click="addRecord"><text class="empty-button-text">记一笔</text></button>
+        </view>
+      </view>
+    </scroll-view>
+
+    <button class="add-button" hover-class="add-button-active" @click="addRecord"><text class="add-button-text">＋</text></button>
+  </view>
+</template>
+
+<script setup lang="ts">
+  import { getBudget, getMonthRecords, initDatabase } from '@/common/ledger/database'
+  import { currentDate, currentMonth, formatMoney, monthTitle, shiftMonth, summarize } from '@/common/ledger/model'
+  import type { LedgerRecord } from '@/common/ledger/model'
+
+  const selectedMonth = ref(currentMonth())
+  const records = ref<LedgerRecord[]>([])
+  const budget = ref(0)
+  const isLoading = ref(false)
+
+  const monthText = computed((): string => monthTitle(selectedMonth.value))
+  const summary = computed(() => summarize(records.value))
+  const expenseText = computed((): string => formatMoney(summary.value.expense))
+  const incomeText = computed((): string => formatMoney(summary.value.income))
+  const balanceText = computed((): string => formatMoney(summary.value.income - summary.value.expense))
+  const budgetText = computed((): string => formatMoney(budget.value))
+  const remaining = computed((): number => budget.value - summary.value.expense)
+  const remainingText = computed((): string => formatMoney(Math.abs(remaining.value)))
+  const isOverBudget = computed((): boolean => remaining.value < 0)
+  const progressWidth = computed((): number => {
+    if (budget.value <= 0) return 0
+    return Math.min(100, Math.round(summary.value.expense * 100 / budget.value))
+  })
+  const budgetCaption = computed((): string => budget.value > 0 ? (isOverBudget.value ? '本月已超支' : '本月剩余可用') : '让支出更有计划')
+  const budgetTip = computed((): string => {
+    if (isOverBudget.value) return `已超出预算 ¥${formatMoney(summary.value.expense - budget.value)}`
+    return `已使用 ${progressWidth.value}%`
+  })
+  const recentRecords = computed((): LedgerRecord[] => records.value.slice(0, 5))
+  const activeDays = computed((): number => {
+    const days: string[] = []
+    for (let i = 0; i < records.value.length; i++) {
+      const day = records.value[i].occurredAt.substring(0, 10)
+      if (days.indexOf(day) < 0) days.push(day)
+    }
+    return days.length
+  })
+  const todayCount = computed((): number => {
+    const today = currentDate()
+    let count = 0
+    for (let i = 0; i < records.value.length; i++) {
+      if (records.value[i].occurredAt.substring(0, 10) == today) count++
+    }
+    return count
+  })
+
+  async function loadData(): Promise<void> {
+    isLoading.value = true
+    try {
+      await initDatabase()
+      records.value = await getMonthRecords(selectedMonth.value)
+      budget.value = await getBudget(selectedMonth.value)
+    } catch (error) {
+      console.error('读取首页数据失败', error)
+      uni.showToast({ title: '数据读取失败，请重试', icon: 'none' })
+    } finally {
+      isLoading.value = false
+    }
+  }
+
+  function changeMonth(offset: number): void {
+    selectedMonth.value = shiftMonth(selectedMonth.value, offset)
+    loadData()
+  }
+
+  function addRecord(): void {
+    const date = selectedMonth.value == currentMonth() ? currentDate() : `${selectedMonth.value}-01`
+    uni.navigateTo({ url: `/pages/ledger/edit?date=${date}` })
+  }
+
+  function openRecord(id: number): void {
+    uni.navigateTo({ url: `/pages/ledger/edit?id=${id}` })
+  }
+
+  function openRecords(): void {
+    uni.switchTab({ url: '/pages/ledger/stats' })
+  }
+
+  function openBudget(): void {
+    uni.navigateTo({ url: `/pages/ledger/budget?month=${selectedMonth.value}` })
+  }
+
+  let lastBackTime = 0
+
+  onBackPress((options: OnBackPressOptions): boolean | null => {
+    if (options.from == 'backbutton') {
+      const now = Date.now()
+      if (now - lastBackTime < 2000) {
+        lastBackTime = 0
+        uni.exit({})
+        return true
+      }
+      lastBackTime = now
+      uni.showToast({ title: '再按一次退出应用', icon: 'none', duration: 1500 })
+      return true
+    }
+    return null
+  })
+
+  onPageShow(() => loadData())
+</script>
+
+<style>
+  page { background-color: #F6F7FB; }
+  .root { flex: 1; background-color: #F6F7FB; }
+  .header { padding: calc(var(--uni-safe-area-inset-top) + 12px) 20px 14px 20px; background-image: linear-gradient(to bottom right, #625BF6, #8170E8); }
+  .header-inner { flex-direction: row; align-items: center; }
+  .brand-mark { width: 38px; height: 38px; border-radius: 12px; background-color: #FFFFFF; align-items: center; justify-content: center; }
+  .brand-mark-text { color: #625BF6; font-size: 20px; font-weight: 700; }
+  .brand-copy { flex: 1; margin-left: 10px; }
+  .brand-name { color: #FFFFFF; font-size: 18px; font-weight: 600; }
+  .brand-slogan { color: #DCD9FF; font-size: 10px; margin-top: 2px; }
+  .local-badge { padding: 5px 9px; border-radius: 20px; background-color: #FFFFFF20; }
+  .local-badge-text { color: #FFFFFF; font-size: 10px; }
+  .scroll { flex: 1; }
+  .body { padding: 14px 16px 120px 16px; }
+  .summary-card { padding: 16px 18px 18px 18px; border-radius: 22px; background-image: linear-gradient(to bottom right, #625BF6, #8A7BF0); }
+  .month-switcher { flex-direction: row; align-items: center; justify-content: center; }
+  .month-arrow { width: 44px; color: #E7E4FF; text-align: center; font-size: 28px; line-height: 28px; }
+  .month-title { color: #FFFFFF; font-size: 14px; min-width: 110px; text-align: center; }
+  .expense-label { color: #DCD9FF; font-size: 12px; text-align: center; margin-top: 14px; }
+  .expense-amount-row { flex-direction: row; justify-content: center; align-items: center; margin-top: 4px; }
+  .currency { color: #FFFFFF; font-size: 22px; margin-right: 4px; }
+  .expense-amount { color: #FFFFFF; font-size: 38px; line-height: 46px; font-weight: 600; }
+  .summary-row { flex-direction: row; margin-top: 18px; padding: 13px 0; border-radius: 15px; background-color: #FFFFFF14; }
+  .summary-item { flex: 1; align-items: center; }
+  .summary-label { color: #DCD9FF; font-size: 10px; }
+  .summary-value { color: #FFFFFF; font-size: 13px; font-weight: 500; margin-top: 5px; }
+  .summary-value.income { color: #D7FFE9; }
+  .summary-divider { width: 1px; height: 26px; background-color: #FFFFFF24; align-self: center; }
+  .budget-card { padding: 18px; margin-top: 13px; background-color: #FFFFFF; border-radius: 20px; }
+  .card-active { opacity: 0.75; }
+  .section-heading { flex-direction: row; justify-content: space-between; align-items: flex-start; }
+  .section-title { color: #272839; font-size: 15px; font-weight: 600; }
+  .section-caption { color: #9A9CAC; font-size: 11px; margin-top: 4px; }
+  .section-action { color: #6C63FF; font-size: 12px; padding-top: 4px; }
+  .budget-values { flex-direction: row; align-items: center; justify-content: space-between; margin-top: 18px; }
+  .budget-remaining { color: #292A3A; font-size: 24px; font-weight: 600; }
+  .budget-total { color: #9295A5; font-size: 12px; }
+  .progress-track { height: 7px; border-radius: 4px; background-color: #EEEEF5; margin-top: 12px; overflow: hidden; }
+  .progress-value { height: 7px; border-radius: 4px; background-color: #6C63FF; }
+  .progress-value.over { background-color: #EF6A75; }
+  .budget-tip { color: #9295A5; font-size: 11px; margin-top: 9px; }
+  .budget-tip.over { color: #EF6A75; }
+  .budget-empty { padding: 18px 0 4px 0; }
+  .budget-empty-text { color: #777A8D; font-size: 13px; }
+  .insight-row { flex-direction: row; margin-top: 12px; }
+  .insight-card { flex: 1; padding: 15px 17px; border-radius: 18px; background-color: #FFFFFF; }
+  .insight-card-right { margin-left: 12px; }
+  .insight-value { color: #34354A; font-size: 21px; font-weight: 600; }
+  .insight-label { color: #9295A5; font-size: 11px; margin-top: 5px; }
+  .recent-header { flex-direction: row; align-items: center; justify-content: space-between; margin: 22px 2px 11px 2px; }
+  .recent-title { color: #272839; font-size: 17px; font-weight: 600; }
+  .recent-more { color: #777A8D; font-size: 12px; padding: 5px 0 5px 10px; }
+  .record-card { border-radius: 20px; overflow: hidden; background-color: #FFFFFF; }
+  .empty-card { padding: 34px 20px; align-items: center; background-color: #FFFFFF; border-radius: 20px; }
+  .empty-symbol { width: 56px; height: 56px; border-radius: 19px; background-color: #EFEEFF; align-items: center; justify-content: center; }
+  .empty-symbol-text { color: #6C63FF; font-size: 22px; font-weight: 600; }
+  .empty-title { color: #44465A; font-size: 15px; margin-top: 14px; }
+  .empty-desc { color: #A0A2B0; font-size: 12px; margin-top: 7px; }
+  .empty-button { width: 108px; height: 36px; line-height: 36px; padding: 0; margin-top: 18px; border-radius: 18px; background-color: #6C63FF; }
+  .empty-button-text { color: #FFFFFF; font-size: 13px; line-height: 36px; }
+  .add-button { position: absolute; right: 20px; bottom: calc(20px + var(--uni-safe-area-inset-bottom)); width: 58px; height: 58px; line-height: 58px; padding: 0; border-radius: 20px; background-color: #6C63FF; box-shadow: 0 8px 20px #6C63FF45; }
+  .add-button-active { background-color: #584FD8; }
+  .add-button-text { color: #FFFFFF; font-size: 30px; line-height: 58px; font-weight: 300; }
+</style>

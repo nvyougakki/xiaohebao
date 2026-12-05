@@ -1,0 +1,219 @@
+
+export type SQLInputValue =
+  | null
+  | number
+  | bigint
+  | string
+  | ArrayBuffer
+
+export type SQLOutputValue = null | number | bigint | string | ArrayBuffer
+
+export interface DatabaseSync {
+  open(): void
+  close(): void
+  exec(sql: string): void
+  prepare(sql: string): StatementSync
+  location(databaseName?: string): string | null
+}
+
+export interface StatementSync {
+  run(...anonymousParameters: SQLInputValue[]): StatementResultingChanges
+  run(namedParameters: NamedParameters, ...anonymousParameters: SQLInputValue[]): StatementResultingChanges
+  get(...anonymousParameters: SQLInputValue[]): StatementRow | undefined
+  get(namedParameters: NamedParameters, ...anonymousParameters: SQLInputValue[]): StatementRow | undefined
+  all(...anonymousParameters: SQLInputValue[]): StatementRow[]
+  all(namedParameters: NamedParameters, ...anonymousParameters: SQLInputValue[]): StatementRow[]
+  columns(): StatementColumnMetadata[]
+  setReadBigInts(enabled: boolean): void
+  setReturnArrays(enabled: boolean): void
+  setAllowBareNamedParameters(enabled: boolean): void
+  setAllowUnknownNamedParameters(enabled: boolean): void
+}
+
+export interface DatabaseSyncOptions {
+  open?: boolean
+  readOnly?: boolean
+  enableForeignKeyConstraints?: boolean
+  enableDoubleQuotedStringLiterals?: boolean
+  timeout?: number
+}
+
+export interface StatementResultingChanges {
+  lastInsertRowid: number | bigint
+  changes: number | bigint
+}
+
+export interface StatementColumnMetadata {
+  column: string | null
+  database: string | null
+  name: string | null
+  table: string | null
+  type: string | null
+}
+
+export type NamedParameters = Record<string, SQLInputValue>
+export type StatementRow = Record<string, SQLOutputValue> | SQLOutputValue[]
+
+async function load_sqlite() {
+  console.log('uni.loadUasm');
+  return await uni.loadUasm("uni_modules/sqlite")
+}
+
+function wrapSyncCall<T>(callback: () => T): Promise<T> {
+  try {
+    return Promise.resolve(callback())
+  } catch (error) {
+    return Promise.reject(error)
+  }
+}
+
+export class DatabaseAsync {
+
+  private readonly locationInput : string
+  private readonly options : DatabaseSyncOptions | undefined
+  private opening : Promise<void> | null = null
+  private opened = false
+
+  database : DatabaseSync | null = null
+
+  constructor(location: string, options?: DatabaseSyncOptions) {
+    this.locationInput = location
+    this.options = options
+
+    if (options?.open !== false) {
+      this.opening = this.createOpenPromise()
+    }
+  }
+
+  private createOpenPromise(): Promise<void> {
+    return (async () => {
+      const database = await this.ensureDatabaseInstance()
+      await wrapSyncCall(() => database.open())
+      this.opened = true
+    })().finally(() => {
+      this.opening = null
+    })
+  }
+
+  private async ensureDatabaseInstance(): Promise<DatabaseSync> {
+    if (this.database != null) {
+      return this.database
+    }
+
+    const sqlite = await load_sqlite()
+    this.database = new sqlite.DatabaseSync(this.locationInput, {
+      ...(this.options ?? {}),
+      open: false,
+    })
+    return this.database
+  }
+
+  private async ensureOpenedDatabase(): Promise<DatabaseSync> {
+    await this.open()
+    if (this.database == null) {
+      throw new Error("Database has not been initialized")
+    }
+    return this.database
+  }
+
+  open(): Promise<void> {
+    if (this.opened) {
+      return Promise.resolve()
+    }
+    if (this.opening != null) {
+      return this.opening
+    }
+
+    this.opening = this.createOpenPromise()
+    return this.opening
+  }
+
+  async close(): Promise<void> {
+    if (this.opening != null) {
+      await this.opening
+    }
+
+    if (this.database == null) {
+      return
+    }
+
+    const database = this.database
+    this.database = null
+    this.opened = false
+    await wrapSyncCall(() => database.close())
+  }
+
+  async exec(sql: string): Promise<void> {
+    const database = await this.ensureOpenedDatabase()
+    await wrapSyncCall(() => database.exec(sql))
+  }
+
+  async prepare(sql: string): Promise<StatementAsync> {
+    const database = await this.ensureOpenedDatabase()
+    const statement = await wrapSyncCall(() => database.prepare(sql))
+    return new StatementAsync(statement)
+  }
+
+  async location(databaseName?: string): Promise<string | null> {
+    if (this.opening != null) {
+      await this.opening
+    }
+
+    const database = await this.ensureDatabaseInstance()
+    return await wrapSyncCall(() => database.location(databaseName))
+  }
+}
+
+export class StatementAsync {
+
+  statement : StatementSync | null = null
+
+  constructor(statement: StatementSync) {
+    this.statement = statement
+  }
+
+  private ensureStatement(): StatementSync {
+    if (this.statement == null) {
+      throw new Error("Statement has not been initialized")
+    }
+    return this.statement
+  }
+
+  run(...anonymousParameters: SQLInputValue[]): Promise<StatementResultingChanges>
+  run(namedParameters: NamedParameters, ...anonymousParameters: SQLInputValue[]): Promise<StatementResultingChanges>
+  run(...parameters: any[]): Promise<StatementResultingChanges> {
+    return wrapSyncCall(() => (this.ensureStatement().run as any)(...parameters))
+  }
+
+  get(...anonymousParameters: SQLInputValue[]): Promise<StatementRow | undefined>
+  get(namedParameters: NamedParameters, ...anonymousParameters: SQLInputValue[]): Promise<StatementRow | undefined>
+  get(...parameters: any[]): Promise<StatementRow | undefined> {
+    return wrapSyncCall(() => (this.ensureStatement().get as any)(...parameters))
+  }
+
+  all(...anonymousParameters: SQLInputValue[]): Promise<StatementRow[]>
+  all(namedParameters: NamedParameters, ...anonymousParameters: SQLInputValue[]): Promise<StatementRow[]>
+  all(...parameters: any[]): Promise<StatementRow[]> {
+    return wrapSyncCall(() => (this.ensureStatement().all as any)(...parameters))
+  }
+
+  columns(): Promise<StatementColumnMetadata[]> {
+    return wrapSyncCall(() => this.ensureStatement().columns())
+  }
+
+  setReadBigInts(enabled: boolean): Promise<void> {
+    return wrapSyncCall(() => this.ensureStatement().setReadBigInts(enabled))
+  }
+
+  setReturnArrays(enabled: boolean): Promise<void> {
+    return wrapSyncCall(() => this.ensureStatement().setReturnArrays(enabled))
+  }
+
+  setAllowBareNamedParameters(enabled: boolean): Promise<void> {
+    return wrapSyncCall(() => this.ensureStatement().setAllowBareNamedParameters(enabled))
+  }
+
+  setAllowUnknownNamedParameters(enabled: boolean): Promise<void> {
+    return wrapSyncCall(() => this.ensureStatement().setAllowUnknownNamedParameters(enabled))
+  }
+}

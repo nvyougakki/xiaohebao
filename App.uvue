@@ -1,0 +1,19 @@
+<script setup lang="ts">
+  import { initDatabase } from '@/common/ledger/database'
+
+  onLaunch(() => {
+    initDatabase().catch((error) => {
+      console.error('分厘记账数据库初始化失败', error)
+    })
+  })
+</script>
+
+<style>
+  page {
+    background-color: #F6F7FB;
+    color: #303143;
+    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-size: 14px;
+  }
+
+</style>

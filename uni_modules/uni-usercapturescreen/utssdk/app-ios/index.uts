@@ -1,0 +1,193 @@
+import { NotificationCenter } from 'Foundation';
+import { CGRect, CGPoint, CGAffineTransform } from "CoreFoundation";
+import { UIApplication, UIView, UITextField, UIDevice } from "UIKit"
+import { UTSiOS } from "DCloudUTSFoundation"
+import { DispatchQueue } from 'Dispatch';
+import { SetUserCaptureScreenOptions, OnUserCaptureScreenCallbackResult, OnUserCaptureScreen, OffUserCaptureScreen, SetUserCaptureScreen, UserCaptureScreenCallback, SetUserCaptureScreenSuccess  } from "../interface.uts"
+import { SetUserCaptureScreenFailImpl } from "../unierror.uts"
+/**
+	* 定义监听截屏事件工具类
+	*/
+class CaptureScreenTool {
+	static listener : UserCaptureScreenCallback | null;
+	static secureView : UIView | null;
+	static protectedRootView : UIView | null;
+	static originalSuperview : UIView | null;
+	static originalFrame : CGRect | null;
+	static originalBounds : CGRect | null;
+	static originalCenter : CGPoint | null;
+	static originalTransform : CGAffineTransform | null;
+	static originalAutoresizingMask : UIView.AutoresizingMask | null;
+	static originalPreviousSibling : UIView | null;
+	static originalNextSibling : UIView | null;
+
+	// 监听截屏
+	static listenCaptureScreen(callback : UserCaptureScreenCallback | null) {
+		this.listener = callback
+ 
+		// 注册监听截屏事件及回调方法
+		// target-action 回调方法需要通过 Selector("方法名") 构建
+		const method = Selector("userDidTakeScreenshot")
+		NotificationCenter.default.addObserver(this, selector = method, name = UIApplication.userDidTakeScreenshotNotification, object = null)
+	}
+
+	// 捕获截屏回调的方法
+	// target-action 的方法前需要添加 @objc 前缀
+	@objc static userDidTakeScreenshot() {
+		// 回调
+		const res: OnUserCaptureScreenCallbackResult = {
+		}
+		this.listener?.(res)
+	}
+
+	// 移除监听事件
+	static removeListen(callback : UserCaptureScreenCallback | null) {
+		this.listener = null
+		NotificationCenter.default.removeObserver(this)
+	}
+
+	static createSecureView() : UIView | null {
+		let field = new UITextField(frame = CGRect.zero)
+		field.isSecureTextEntry = true
+		if (field.subviews.length > 0 && UIDevice.current.systemVersion != '15.1') {
+			let view = field.subviews[0]
+			view.subviews.forEach((item) => {
+				item.removeFromSuperview()
+			})
+			view.isUserInteractionEnabled = true
+			return view
+		}
+		return null
+	}
+
+	// 开启防截屏
+	static onAntiScreenshot(option : SetUserCaptureScreenOptions) {
+		// uts方法默认会在子线程中执行，涉及 UI 操作必须在主线程中运行，通过 DispatchQueue.main.async 方法可将代码在主线程中运行
+		DispatchQueue.main.async(execute = () : void => {
+			if (this.secureView != null) {
+				let res: SetUserCaptureScreenSuccess = {
+				}
+				option.success?.(res)
+				option.complete?.(res)
+				return
+			}
+			let secureView = this.createSecureView()
+			let window = UTSiOS.getKeyWindow()
+			let rootView = window.rootViewController == null ? null : window.rootViewController!.view
+			if (secureView != null && rootView != null) {
+				let rootSuperview = rootView!.superview
+				if (rootSuperview != null) {
+					let targetSecureView : UIView = secureView!
+					let targetRootView : UIView = rootView!
+					let targetSuperview : UIView = rootSuperview!
+					let subviews = targetSuperview.subviews
+					let rootIndex = subviews.indexOf(targetRootView)
+
+					this.protectedRootView = targetRootView
+					this.originalSuperview = targetSuperview
+					this.originalFrame = targetRootView.frame
+					this.originalBounds = targetRootView.bounds
+					this.originalCenter = targetRootView.center
+					this.originalTransform = targetRootView.transform
+					this.originalAutoresizingMask = targetRootView.autoresizingMask
+					this.originalPreviousSibling = rootIndex > 0 ? subviews[rootIndex - 1] : null
+					this.originalNextSibling = rootIndex >= 0 && rootIndex + 1 < subviews.length ? subviews[rootIndex + 1] : null
+
+					targetSecureView.frame = targetSuperview.bounds
+					targetSecureView.autoresizingMask = [UIView.AutoresizingMask.flexibleWidth, UIView.AutoresizingMask.flexibleHeight]
+					targetSuperview.insertSubview(targetSecureView, belowSubview = targetRootView)
+					targetRootView.removeFromSuperview()
+					targetSecureView.addSubview(targetRootView)
+					targetRootView.transform = CGAffineTransform.identity
+					targetRootView.frame = targetSecureView.bounds
+					targetRootView.autoresizingMask = [UIView.AutoresizingMask.flexibleWidth, UIView.AutoresizingMask.flexibleHeight]
+					this.secureView = targetSecureView
+				}
+			}
+			let res: SetUserCaptureScreenSuccess = {
+			}
+			option.success?.(res)
+			option.complete?.(res)
+		})
+	}
+
+	// 关闭防截屏
+	static offAntiScreenshot(option : SetUserCaptureScreenOptions) {
+		DispatchQueue.main.async(execute = () : void => {
+			let secureView = this.secureView
+			let rootView = this.protectedRootView
+			let rootSuperview = this.originalSuperview
+			if (secureView != null && rootView != null && rootSuperview != null) {
+				if (rootView!.superview == secureView!) {
+					if (this.originalNextSibling != null && this.originalNextSibling!.superview == rootSuperview!) {
+						rootSuperview!.insertSubview(rootView!, belowSubview = this.originalNextSibling!)
+					} else if (this.originalPreviousSibling != null && this.originalPreviousSibling!.superview == rootSuperview!) {
+						rootSuperview!.insertSubview(rootView!, aboveSubview = this.originalPreviousSibling!)
+					} else {
+						rootSuperview!.addSubview(rootView!)
+					}
+
+					if (this.originalFrame != null && this.originalBounds != null && this.originalCenter != null && this.originalTransform != null && this.originalAutoresizingMask != null) {
+						rootView!.transform = CGAffineTransform.identity
+						rootView!.frame = this.originalFrame!
+						rootView!.bounds = this.originalBounds!
+						rootView!.center = this.originalCenter!
+						rootView!.transform = this.originalTransform!
+						rootView!.autoresizingMask = this.originalAutoresizingMask!
+					}
+				}
+				secureView!.removeFromSuperview()
+			}
+			this.secureView = null
+			this.protectedRootView = null
+			this.originalSuperview = null
+			this.originalFrame = null
+			this.originalBounds = null
+			this.originalCenter = null
+			this.originalTransform = null
+			this.originalAutoresizingMask = null
+			this.originalPreviousSibling = null
+			this.originalNextSibling = null
+			let res: SetUserCaptureScreenSuccess = {
+			}
+			option.success?.(res)
+			option.complete?.(res)
+		})
+	}
+}
+
+/**
+	* 开启截图监听
+	*/
+export const onUserCaptureScreen : OnUserCaptureScreen = function (callback : UserCaptureScreenCallback | null) {
+	CaptureScreenTool.listenCaptureScreen(callback)
+}
+
+/**
+	* 关闭截屏监听
+	*/
+export const offUserCaptureScreen : OffUserCaptureScreen = function (callback : UserCaptureScreenCallback | null) {
+	CaptureScreenTool.removeListen(callback)
+}
+
+/**
+	* 开启/关闭防截屏
+	*/
+export const setUserCaptureScreen : SetUserCaptureScreen = function (options : SetUserCaptureScreenOptions) {
+	if (UIDevice.current.systemVersion < "13.0") {
+		let res = new SetUserCaptureScreenFailImpl(12001)
+		options.fail?.(res);
+		options.complete?.(res);
+
+	} else if (UIDevice.current.systemVersion == "15.1") {
+		let res = new SetUserCaptureScreenFailImpl(12010)
+		options.fail?.(res);
+		options.complete?.(res);
+	} else {
+		if (options.enable == true) {
+			CaptureScreenTool.offAntiScreenshot(options)
+		} else {
+			CaptureScreenTool.onAntiScreenshot(options)
+		}
+	}
+}

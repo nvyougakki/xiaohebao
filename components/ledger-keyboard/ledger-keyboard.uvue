@@ -1,0 +1,143 @@
+<template>
+  <view class="keyboard">
+    <view class="keyboard-body">
+      <view class="main-grid">
+        <view v-for="(row, rowIndex) in rows" :key="rowIndex" class="key-row">
+          <view v-for="key in row" :key="key" class="key" :class="{ 'key-fn': isFunctionKey(key) }" hover-class="key-active" @click="press(key)">
+            <text class="key-text" :class="{ 'key-fn-text': isFunctionKey(key) }">{{ key }}</text>
+          </view>
+        </view>
+      </view>
+      <view class="side-col">
+        <view class="side-key" hover-class="key-active" @click="press('÷')"><text class="key-text">÷</text></view>
+        <view class="side-key" hover-class="key-active" @click="press('×')"><text class="key-text">×</text></view>
+        <view class="confirm-key" hover-class="confirm-key-active" @click="onConfirm"><text class="confirm-key-text">完成</text></view>
+      </view>
+    </view>
+  </view>
+</template>
+
+<script setup lang="ts">
+  import { evaluateExpression } from '@/common/ledger/model'
+
+  const props = defineProps({
+    value: { type: String, default: '' }
+  })
+  const emit = defineEmits(['update', 'done'])
+
+  const rows: string[][] = [
+    ['7', '8', '9', '⌫'],
+    ['4', '5', '6', '+'],
+    ['1', '2', '3', '-'],
+    ['.', '0', '00', '=']
+  ]
+
+  function isFunctionKey(key: string): boolean {
+    return key == '⌫' || key == '+' || key == '-' || key == '=' || key == '00'
+  }
+
+  function isOperator(ch: string): boolean {
+    return ch == '+' || ch == '-' || ch == '×' || ch == '÷'
+  }
+
+  function lastChar(text: string): string {
+    return text.length > 0 ? text[text.length - 1] : ''
+  }
+
+  function currentSegment(text: string): string {
+    let seg = ''
+    for (let i = text.length - 1; i >= 0; i--) {
+      const ch = text[i]
+      if (isOperator(ch)) break
+      seg = ch + seg
+    }
+    return seg
+  }
+
+  function resultText(value: number): string {
+    const fixed = value.toFixed(2)
+    if (fixed.endsWith('.00')) return fixed.substring(0, fixed.length - 3)
+    return fixed
+  }
+
+  function press(key: string): void {
+    const current = props.value
+    if (key == '⌫') {
+      emit('update', current.length > 0 ? current.substring(0, current.length - 1) : '')
+      return
+    }
+    if (key == '=') {
+      if (current.length == 0) return
+      emit('update', resultText(evaluateExpression(current)))
+      return
+    }
+    if (isOperator(key)) {
+      if (current.length == 0) return
+      const last = lastChar(current)
+      if (isOperator(last)) {
+        emit('update', current.substring(0, current.length - 1) + key)
+        return
+      }
+      if (last == '.') return
+      emit('update', current + key)
+      return
+    }
+    if (key == '.') {
+      const seg = currentSegment(current)
+      if (seg.indexOf('.') >= 0) return
+      if (seg.length == 0) {
+        emit('update', current + '0.')
+        return
+      }
+      emit('update', current + '.')
+      return
+    }
+    if (key == '00') {
+      if (current.length == 0) return
+      if (!isDigit(lastChar(current)) && lastChar(current) != '.') return
+      const seg = currentSegment(current)
+      if (seg == '0' || seg.length >= 10) return
+      emit('update', current + '00')
+      return
+    }
+    // 数字
+    if (current.length >= 14) return
+    const last = lastChar(current)
+    if (last == '.') {
+      emit('update', current + key)
+      return
+    }
+    const seg = currentSegment(current)
+    if (seg == '0') {
+      emit('update', current.substring(0, current.length - 1) + key)
+      return
+    }
+    if (seg.length >= 9) return
+    emit('update', current + key)
+  }
+
+  function isDigit(ch: string): boolean {
+    return ch >= '0' && ch <= '9'
+  }
+
+  function onConfirm(): void {
+    emit('done')
+  }
+</script>
+
+<style>
+  .keyboard { padding: 8px 10px 10px 10px; background-color: #F2F3F8; border-top-width: 1px; border-top-style: solid; border-top-color: #E8E9F0; }
+  .keyboard-body { flex-direction: row; }
+  .main-grid { flex: 1; }
+  .key-row { flex-direction: row; margin-bottom: 6px; }
+  .key { flex: 1; height: 46px; margin-right: 6px; border-radius: 11px; align-items: center; justify-content: center; background-color: #FFFFFF; }
+  .key-active { background-color: #E4E3F5; }
+  .key-fn { background-color: #E9EAF2; }
+  .key-text { color: #2C2D3E; font-size: 20px; font-weight: 500; }
+  .key-fn-text { color: #5C54D9; font-size: 16px; }
+  .side-col { width: 62px; }
+  .side-key { height: 46px; margin-bottom: 6px; border-radius: 11px; align-items: center; justify-content: center; background-color: #E9EAF2; }
+  .confirm-key { height: 98px; border-radius: 12px; align-items: center; justify-content: center; background-color: #6C63FF; }
+  .confirm-key-active { background-color: #584FD8; }
+  .confirm-key-text { color: #FFFFFF; font-size: 15px; font-weight: 600; }
+</style>

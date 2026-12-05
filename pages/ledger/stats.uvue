@@ -1,0 +1,420 @@
+<template>
+  <view class="root">
+    <view class="filter">
+      <view class="unit-row">
+        <view class="unit-switch">
+          <view class="unit-item" :class="{ active: unit == 'month' }" @click="setUnit('month')"><text class="unit-text" :class="{ active: unit == 'month' }">按月</text></view>
+          <view class="unit-item" :class="{ active: unit == 'year' }" @click="setUnit('year')"><text class="unit-text" :class="{ active: unit == 'year' }">按年</text></view>
+        </view>
+      </view>
+      <view class="time-row">
+        <text class="time-arrow" @click="step(-1)">‹</text>
+        <picker mode="date" :fields="pickerFields" :value="pickerValue" @change="onPick">
+          <view class="time-picker"><text class="time-text">{{ periodLabel }}</text><text class="time-caret">⌄</text></view>
+        </picker>
+        <text class="time-arrow" @click="step(1)">›</text>
+      </view>
+      <view class="type-tabs">
+        <view class="type-tab" :class="{ active: selectedType == 'expense' }" @click="selectedType = 'expense'"><text class="type-text" :class="{ active: selectedType == 'expense' }">支出分析</text></view>
+        <view class="type-tab" :class="{ active: selectedType == 'income' }" @click="selectedType = 'income'"><text class="type-text" :class="{ active: selectedType == 'income' }">收入分析</text></view>
+      </view>
+    </view>
+
+    <scroll-view class="scroll" direction="vertical" :show-scrollbar="false">
+      <view class="body">
+        <view class="total-card" :class="selectedType">
+          <text class="total-label">{{ totalLabel }}</text>
+          <view class="total-row"><text class="total-currency">¥</text><text class="total-value">{{ totalText }}</text></view>
+          <view class="total-meta">
+            <text class="total-meta-text">共 {{ selectedRecords.length }} 笔</text>
+            <text class="total-meta-divider">·</text>
+            <text class="total-meta-text">{{ averageLabel }} ¥{{ averageText }}</text>
+          </view>
+        </view>
+
+        <view class="chart-card">
+          <view class="section-heading"><text class="section-title">{{ chartTitle }}</text><text class="section-caption">单位：元</text></view>
+          <view class="bar-chart">
+            <view v-for="item in chartItems" :key="item.key" class="bar-column">
+              <view class="bar-value-wrap"><text v-if="item.amount > 0" class="bar-amount">{{ shortMoney(item.amount) }}</text></view>
+              <view class="bar-track"><view class="bar-value" :class="selectedType" :style="{ height: item.height + '%' }"></view></view>
+              <text class="bar-label">{{ item.label }}</text>
+            </view>
+          </view>
+          <view v-if="selectedRecords.length == 0" class="chart-empty"><text class="chart-empty-text">暂无数据，记账后这里会展示趋势</text></view>
+        </view>
+
+        <view class="rank-card">
+          <view class="section-heading"><text class="section-title">{{ selectedType == 'expense' ? '支出构成' : '收入来源' }}</text><text class="section-caption">{{ categoryStats.length }} 个分类</text></view>
+          <view v-if="categoryStats.length > 0" class="rank-list">
+            <view v-for="(item, index) in categoryStats" :key="item.name" class="rank-item">
+              <view class="rank-top">
+                <view class="rank-name-wrap">
+                  <text class="rank-index">{{ index + 1 }}</text>
+                  <view class="rank-dot" :style="{ backgroundColor: item.color }"></view>
+                  <text class="rank-name">{{ item.name }}</text>
+                </view>
+                <view class="rank-amount-wrap"><text class="rank-amount">¥{{ formatMoney(item.amount) }}</text><text class="rank-percent">{{ item.percent }}%</text></view>
+              </view>
+              <view class="rank-track"><view class="rank-value" :style="{ width: item.percent + '%', backgroundColor: item.color }"></view></view>
+            </view>
+          </view>
+          <view v-else class="rank-empty"><text class="rank-empty-text">该时间段还没有{{ selectedType == 'expense' ? '支出' : '收入' }}记录</text></view>
+        </view>
+
+        <view v-if="categoryStats.length > 0" class="insight-card">
+          <text class="insight-label">小发现</text>
+          <text class="insight-text">{{ insightText }}</text>
+        </view>
+
+        <view class="detail-header">
+          <view class="detail-title-wrap">
+            <text class="detail-title">账单明细</text>
+            <text class="detail-count">{{ selectedType == 'expense' ? '支出' : '收入' }} {{ detailRecords.length }} 笔</text>
+          </view>
+          <view class="detail-search">
+            <text class="detail-search-icon">⌕</text>
+            <input v-model="keyword" class="detail-search-input" type="text" placeholder="搜索备注/分类" placeholder-class="detail-search-placeholder" />
+            <text v-if="keyword.length > 0" class="detail-search-clear" @click="keyword = ''">×</text>
+          </view>
+        </view>
+
+        <view v-if="groups.length > 0" class="groups">
+          <view v-for="group in groups" :key="group.date" class="day-group">
+            <view class="day-header">
+              <text class="day-title">{{ group.title }}</text>
+              <text class="day-total">{{ group.total }}</text>
+            </view>
+            <view class="record-card">
+              <ledger-record v-for="item in group.records" :key="item.id" :record="item" @click="openRecord" />
+            </view>
+          </view>
+        </view>
+        <view v-else class="detail-empty">
+          <text class="detail-empty-text">该时间段没有{{ selectedType == 'expense' ? '支出' : '收入' }}记录</text>
+        </view>
+      </view>
+    </scroll-view>
+
+    <button class="add-button" hover-class="add-button-active" @click="addRecord"><text class="add-button-text">＋</text></button>
+  </view>
+</template>
+
+<script setup lang="ts">
+  import { getYearRecords, initDatabase } from '@/common/ledger/database'
+  import { currentDate, currentMonth, currentYear, dateLabel, formatMoney, monthTitle, pad2, shiftMonth, summarize } from '@/common/ledger/model'
+  import type { LedgerRecord, RecordType } from '@/common/ledger/model'
+
+  type CategoryStat = { name: string, color: string, amount: number, percent: number }
+  type BarItem = { key: string, label: string, amount: number, height: number }
+  type DayGroup = { date: string, title: string, total: string, records: LedgerRecord[] }
+
+  const unit = ref<'month' | 'year'>('month')
+  const selectedMonth = ref(currentMonth())
+  const selectedYear = ref(currentYear())
+  const selectedType = ref<RecordType>('expense')
+  const records = ref<LedgerRecord[]>([])
+  const keyword = ref('')
+
+  const pickerFields = computed((): string => unit.value == 'month' ? 'month' : 'year')
+  const pickerValue = computed((): string => unit.value == 'month' ? selectedMonth.value : `${selectedYear.value}`)
+  const periodLabel = computed((): string => unit.value == 'month' ? monthTitle(selectedMonth.value) : `${selectedYear.value}年`)
+  const totalLabel = computed((): string => {
+    const scope = unit.value == 'month' ? '本月' : '全年'
+    return `${scope}总${selectedType.value == 'expense' ? '支出' : '收入'}`
+  })
+  const averageLabel = computed((): string => unit.value == 'month' ? '日均' : '月均')
+  const chartTitle = computed((): string => unit.value == 'month' ? '当月各日趋势' : `${selectedYear.value}年各月趋势`)
+
+  const scopeRecords = computed((): LedgerRecord[] => {
+    if (unit.value == 'year') return records.value
+    const prefix = selectedMonth.value
+    const result: LedgerRecord[] = []
+    for (let i = 0; i < records.value.length; i++) {
+      if (records.value[i].occurredAt.startsWith(prefix)) result.push(records.value[i])
+    }
+    return result
+  })
+  const selectedRecords = computed((): LedgerRecord[] => {
+    const result: LedgerRecord[] = []
+    const list = scopeRecords.value
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].type == selectedType.value) result.push(list[i])
+    }
+    return result
+  })
+  const total = computed((): number => {
+    let amount = 0
+    const list = selectedRecords.value
+    for (let i = 0; i < list.length; i++) amount += list[i].amount
+    return amount
+  })
+  const totalText = computed((): string => formatMoney(total.value))
+  const averageText = computed((): string => {
+    if (unit.value == 'year') return formatMoney(Math.round(total.value / 12))
+    const parts = selectedMonth.value.split('-')
+    const year = parseInt(parts[0])
+    const month = parseInt(parts[1])
+    let days = new Date(year, month, 0).getDate()
+    if (selectedMonth.value == currentMonth()) days = new Date().getDate()
+    return formatMoney(days > 0 ? Math.round(total.value / days) : 0)
+  })
+  const categoryStats = computed((): CategoryStat[] => {
+    const result: CategoryStat[] = []
+    const list = selectedRecords.value
+    for (let i = 0; i < list.length; i++) {
+      const record = list[i]
+      let stat: CategoryStat | null = null
+      for (let j = 0; j < result.length; j++) {
+        if (result[j].name == record.category) stat = result[j]
+      }
+      if (stat == null) {
+        stat = { name: record.category, color: record.color, amount: 0, percent: 0 }
+        result.push(stat)
+      }
+      stat.amount += record.amount
+    }
+    result.sort((a: CategoryStat, b: CategoryStat): number => b.amount - a.amount)
+    for (let i = 0; i < result.length; i++) {
+      result[i].percent = total.value > 0 ? Math.round(result[i].amount * 1000 / total.value) / 10 : 0
+    }
+    return result
+  })
+  const chartItems = computed((): BarItem[] => {
+    const result: BarItem[] = []
+    if (unit.value == 'year') {
+      for (let i = 1; i <= 12; i++) {
+        result.push({ key: `${i}`, label: `${i}月`, amount: 0, height: 0 })
+      }
+      const list = selectedRecords.value
+      for (let i = 0; i < list.length; i++) {
+        const month = parseInt(list[i].occurredAt.substring(5, 7))
+        if (month >= 1 && month <= 12) result[month - 1].amount += list[i].amount
+      }
+    } else {
+      const parts = selectedMonth.value.split('-')
+      const year = parseInt(parts[0])
+      const month = parseInt(parts[1]) - 1
+      let totalDays = new Date(year, month + 1, 0).getDate()
+      if (selectedMonth.value == currentMonth()) totalDays = new Date().getDate()
+      for (let day = 1; day <= totalDays; day++) {
+        result.push({ key: `${day}`, label: `${day}`, amount: 0, height: 0 })
+      }
+      const list = selectedRecords.value
+      for (let i = 0; i < list.length; i++) {
+        const day = parseInt(list[i].occurredAt.substring(8, 10))
+        if (day >= 1 && day <= result.length) result[day - 1].amount += list[i].amount
+      }
+    }
+    let max = 0
+    for (let i = 0; i < result.length; i++) max = Math.max(max, result[i].amount)
+    for (let i = 0; i < result.length; i++) {
+      if (result[i].amount > 0 && max > 0) result[i].height = Math.max(6, Math.round(result[i].amount * 100 / max))
+    }
+    return result
+  })
+  const insightText = computed((): string => {
+    const list = categoryStats.value
+    if (list.length == 0) return ''
+    const first = list[0]
+    const scope = unit.value == 'month' ? '本月' : '今年'
+    return `“${first.name}”是${scope}${selectedType.value == 'expense' ? '支出最多' : '收入最高'}的分类，占比 ${first.percent}%。`
+  })
+  const detailRecords = computed((): LedgerRecord[] => {
+    const query = keyword.value.trim().toLowerCase()
+    const result: LedgerRecord[] = []
+    const list = selectedRecords.value
+    for (let i = 0; i < list.length; i++) {
+      const item = list[i]
+      if (query.length > 0) {
+        const content = `${item.category} ${item.note} ${item.account}`.toLowerCase()
+        if (!content.includes(query)) continue
+      }
+      result.push(item)
+    }
+    return result
+  })
+  const groups = computed((): DayGroup[] => {
+    const result: DayGroup[] = []
+    const list = detailRecords.value
+    for (let i = 0; i < list.length; i++) {
+      const item = list[i]
+      const date = item.occurredAt.substring(0, 10)
+      let group: DayGroup | null = null
+      for (let j = 0; j < result.length; j++) {
+        if (result[j].date == date) group = result[j]
+      }
+      if (group == null) {
+        group = { date: date, title: dateLabel(date), total: '', records: [] }
+        result.push(group)
+      }
+      group.records.push(item)
+    }
+    for (let i = 0; i < result.length; i++) {
+      const daySummary = summarize(result[i].records)
+      const isExpense = selectedType.value == 'expense'
+      result[i].total = isExpense ? `-¥${formatMoney(daySummary.expense)}` : `+¥${formatMoney(daySummary.income)}`
+    }
+    return result
+  })
+
+  function addRecord(): void {
+    let date = currentDate()
+    if (selectedYear.value != currentYear()) {
+      const month = unit.value == 'month' ? parseInt(selectedMonth.value.substring(5, 7)) : 1
+      date = `${selectedYear.value}-${pad2(month)}-01`
+    } else if (unit.value == 'month' && selectedMonth.value != currentMonth()) {
+      date = `${selectedMonth.value}-01`
+    }
+    uni.navigateTo({ url: `/pages/ledger/edit?date=${date}` })
+  }
+
+  function openRecord(id: number): void {
+    uni.navigateTo({ url: `/pages/ledger/edit?id=${id}` })
+  }
+
+  function shortMoney(cents: number): string {
+    const yuan = cents / 100
+    return yuan >= 1000 ? `${(yuan / 1000).toFixed(1)}k` : `${Math.round(yuan)}`
+  }
+
+  async function loadData(): Promise<void> {
+    try {
+      await initDatabase()
+      records.value = await getYearRecords(selectedYear.value)
+    } catch (error) {
+      console.error('读取统计数据失败', error)
+      uni.showToast({ title: '统计数据读取失败', icon: 'none' })
+    }
+  }
+
+  function step(offset: number): void {
+    if (unit.value == 'month') {
+      const next = shiftMonth(selectedMonth.value, offset)
+      selectedMonth.value = next
+      const year = parseInt(next.substring(0, 4))
+      if (year != selectedYear.value) {
+        selectedYear.value = year
+        loadData()
+      }
+      return
+    }
+    selectedYear.value = selectedYear.value + offset
+    selectedMonth.value = `${selectedYear.value}-${pad2(parseInt(selectedMonth.value.substring(5, 7)))}`
+    loadData()
+  }
+
+  function onPick(event: UniPickerChangeEvent): void {
+    const value = (event.detail.value as string).replace('/', '-')
+    if (unit.value == 'year') {
+      selectedYear.value = parseInt(value.substring(0, 4))
+      selectedMonth.value = `${selectedYear.value}-${pad2(parseInt(selectedMonth.value.substring(5, 7)))}`
+      loadData()
+      return
+    }
+    const parts = value.split('-')
+    if (parts.length >= 2) {
+      selectedMonth.value = `${parts[0]}-${pad2(parseInt(parts[1]))}`
+      const year = parseInt(parts[0])
+      if (year != selectedYear.value) {
+        selectedYear.value = year
+        loadData()
+      }
+    }
+  }
+
+  function setUnit(next: 'month' | 'year'): void {
+    if (unit.value == next) return
+    unit.value = next
+    if (next == 'month') {
+      selectedMonth.value = `${selectedYear.value}-${pad2(new Date().getMonth() + 1)}`
+    }
+  }
+
+  onPageShow(() => loadData())
+</script>
+
+<style>
+  page { background-color: #F6F7FB; }
+  .root { flex: 1; background-color: #F6F7FB; }
+  .filter { padding: 8px 16px 10px 16px; background-color: #F6F7FB; }
+  .unit-row { flex-direction: row; justify-content: center; }
+  .time-row { flex-direction: row; align-items: center; justify-content: center; margin-top: 8px; }
+  .time-arrow { width: 34px; height: 34px; text-align: center; line-height: 32px; color: #625BF6; font-size: 24px; }
+  .time-picker { flex-direction: row; align-items: center; padding: 7px 16px; border-radius: 12px; background-color: #FFFFFF; }
+  .time-text { color: #2F3041; font-size: 15px; font-weight: 600; }
+  .time-caret { color: #8F91A2; font-size: 12px; margin-left: 6px; }
+  .unit-switch { flex-direction: row; padding: 3px; border-radius: 10px; background-color: #E9EAF1; }
+  .unit-item { width: 46px; height: 26px; border-radius: 8px; align-items: center; justify-content: center; }
+  .unit-item.active { background-color: #FFFFFF; }
+  .unit-text { color: #858797; font-size: 11px; }
+  .unit-text.active { color: #5C54D9; font-weight: 600; }
+  .type-tabs { flex-direction: row; padding: 3px; margin-top: 8px; border-radius: 12px; background-color: #E9EAF1; }
+  .type-tab { flex: 1; height: 30px; border-radius: 9px; align-items: center; justify-content: center; }
+  .type-tab.active { background-color: #FFFFFF; }
+  .type-text { color: #858797; font-size: 12px; }
+  .type-text.active { color: #5D55D8; font-weight: 600; }
+  .scroll { flex: 1; }
+  .body { padding: 2px 16px 35px 16px; }
+  .total-card { padding: 20px; border-radius: 22px; background-image: linear-gradient(to bottom right, #625BF6, #8474EA); }
+  .total-card.income { background-image: linear-gradient(to bottom right, #2B9B76, #52B893); }
+  .total-label { color: #E4E1FF; font-size: 12px; }
+  .total-row { flex-direction: row; align-items: center; margin-top: 7px; }
+  .total-currency { color: #FFFFFF; font-size: 21px; margin-right: 4px; }
+  .total-value { color: #FFFFFF; font-size: 34px; font-weight: 600; }
+  .total-meta { flex-direction: row; margin-top: 12px; }
+  .total-meta-text { color: #E7E5FF; font-size: 11px; }
+  .total-meta-divider { color: #E7E5FF; margin: 0 9px; }
+  .chart-card { margin-top: 13px; padding: 17px; border-radius: 20px; background-color: #FFFFFF; }
+  .section-heading { flex-direction: row; align-items: center; justify-content: space-between; }
+  .section-title { color: #303143; font-size: 15px; font-weight: 600; }
+  .section-caption { color: #A0A2B0; font-size: 11px; }
+  .bar-chart { height: 172px; flex-direction: row; align-items: flex-end; margin-top: 16px; }
+  .bar-column { flex: 1; height: 172px; align-items: center; }
+  .bar-value-wrap { height: 18px; justify-content: center; }
+  .bar-amount { color: #888B9C; font-size: 8px; }
+  .bar-track { width: 6px; height: 132px; border-radius: 3px; background-color: #F0F0F5; justify-content: flex-end; overflow: hidden; }
+  .bar-value { width: 6px; min-height: 0; border-radius: 3px; background-color: #7770E8; }
+  .bar-value.income { background-color: #43AA8B; }
+  .bar-label { color: #9295A5; font-size: 7px; margin-top: 7px; }
+  .chart-empty { padding: 10px 0 0 0; align-items: center; }
+  .chart-empty-text { color: #AFB1BE; font-size: 11px; }
+  .rank-card { margin-top: 13px; padding: 17px; border-radius: 20px; background-color: #FFFFFF; }
+  .rank-list { margin-top: 6px; }
+  .rank-item { margin-top: 16px; }
+  .rank-top { flex-direction: row; justify-content: space-between; align-items: center; }
+  .rank-name-wrap { flex-direction: row; align-items: center; flex: 1; }
+  .rank-index { width: 20px; color: #AFB1BE; font-size: 11px; }
+  .rank-dot { width: 9px; height: 9px; border-radius: 5px; margin-right: 8px; }
+  .rank-name { color: #4C4E61; font-size: 13px; }
+  .rank-amount-wrap { flex-direction: row; align-items: center; }
+  .rank-amount { color: #343548; font-size: 13px; font-weight: 500; }
+  .rank-percent { width: 48px; text-align: right; color: #9295A5; font-size: 11px; }
+  .rank-track { height: 5px; margin: 9px 0 0 20px; border-radius: 3px; background-color: #F0F0F5; overflow: hidden; }
+  .rank-value { height: 5px; border-radius: 3px; }
+  .rank-empty { padding: 32px 0 18px 0; align-items: center; }
+  .rank-empty-text { color: #A0A2B0; font-size: 12px; }
+  .insight-card { padding: 16px 17px; margin-top: 13px; border-radius: 18px; background-color: #EEECFF; }
+  .insight-label { color: #6C63D9; font-size: 11px; font-weight: 600; }
+  .insight-text { color: #57566C; font-size: 13px; line-height: 21px; margin-top: 6px; }
+  .detail-header { margin-top: 22px; }
+  .detail-title-wrap { flex-direction: row; align-items: center; justify-content: space-between; }
+  .detail-title { color: #303143; font-size: 16px; font-weight: 600; }
+  .detail-count { color: #A0A2B0; font-size: 11px; }
+  .detail-search { height: 38px; flex-direction: row; align-items: center; padding: 0 12px; margin-top: 10px; border-radius: 12px; background-color: #FFFFFF; }
+  .detail-search-icon { color: #9295A5; font-size: 19px; margin-right: 7px; }
+  .detail-search-input { flex: 1; height: 38px; color: #333448; font-size: 12px; }
+  .detail-search-placeholder { color: #AFB1BE; }
+  .detail-search-clear { width: 24px; text-align: center; color: #9295A5; font-size: 18px; }
+  .groups { padding-bottom: 100px; }
+  .day-group { margin-top: 10px; }
+  .day-header { flex-direction: row; align-items: center; justify-content: space-between; padding: 0 3px 8px 3px; }
+  .day-title { color: #686B7D; font-size: 12px; font-weight: 500; }
+  .day-total { color: #9295A5; font-size: 11px; }
+  .record-card { border-radius: 18px; overflow: hidden; background-color: #FFFFFF; }
+  .detail-empty { padding: 35px 0 20px 0; align-items: center; }
+  .detail-empty-text { color: #A0A2B0; font-size: 12px; }
+  .add-button { position: absolute; right: 20px; bottom: calc(20px + var(--uni-safe-area-inset-bottom)); width: 54px; height: 54px; line-height: 54px; padding: 0; border-radius: 19px; background-color: #6C63FF; box-shadow: 0 8px 20px #6C63FF45; }
+  .add-button-active { background-color: #584FD8; }
+  .add-button-text { color: #FFFFFF; font-size: 28px; line-height: 54px; font-weight: 300; }
+</style>

@@ -1,0 +1,153 @@
+<template>
+  <scroll-view class="scroll" direction="vertical" :show-scrollbar="false">
+  <view class="page">
+    <view class="month-card">
+      <text class="month-arrow" @click="changeMonth(-1)">‹</text>
+      <text class="month-title">{{ monthText }}</text>
+      <text class="month-arrow" @click="changeMonth(1)">›</text>
+    </view>
+
+    <view class="overview-card">
+      <text class="overview-label">本月已支出</text>
+      <text class="overview-expense">¥{{ expenseText }}</text>
+      <view class="overview-meta"><text class="overview-meta-text">共 {{ records.length }} 笔支出</text></view>
+      <template v-if="budget > 0">
+        <view class="progress-track"><view class="progress-value" :class="{ over: isOverBudget }" :style="{ width: progressWidth + '%' }"></view></view>
+        <view class="budget-meta"><text class="budget-meta-text">预算 ¥{{ formatMoney(budget) }}</text><text class="budget-meta-text" :class="{ over: isOverBudget }">{{ remainingText }}</text></view>
+      </template>
+    </view>
+
+    <view class="edit-card">
+      <text class="edit-title">设置月度预算</text>
+      <text class="edit-caption">预算只统计支出，不影响收入记录</text>
+      <view class="budget-input-wrap"><text class="budget-currency">¥</text><input v-model="amountText" class="budget-input" type="digit" placeholder="0.00" placeholder-class="budget-placeholder" :maxlength="10" /></view>
+      <view class="preset-row">
+        <view v-for="item in presets" :key="item" class="preset-item" hover-class="preset-active" @click="amountText = item.toString()"><text class="preset-text">¥{{ item }}</text></view>
+      </view>
+    </view>
+
+    <button class="save-button" hover-class="save-active" @click="save"><text class="save-button-text">保存预算</text></button>
+    <button v-if="budget > 0" class="clear-button" @click="clearBudget"><text class="clear-button-text">取消本月预算</text></button>
+    <view class="tip-card"><text class="tip-title">预算小贴士</text><text class="tip-text">可以为每个月设置不同预算。首页会实时展示剩余额度和使用进度，超支后会以醒目颜色提醒。</text></view>
+  </view>
+  </scroll-view>
+</template>
+
+<script setup lang="ts">
+  import { getBudget, getMonthRecords, initDatabase, saveBudget } from '@/common/ledger/database'
+  import { currentMonth, formatMoney, monthTitle, shiftMonth } from '@/common/ledger/model'
+  import type { LedgerRecord } from '@/common/ledger/model'
+
+  const selectedMonth = ref(currentMonth())
+  const records = ref<LedgerRecord[]>([])
+  const budget = ref(0)
+  const amountText = ref('')
+  const presets = [1000, 2000, 3000, 5000]
+
+  const monthText = computed((): string => monthTitle(selectedMonth.value))
+  const expense = computed((): number => {
+    let value = 0
+    for (let i = 0; i < records.value.length; i++) {
+      if (records.value[i].type == 'expense') value += records.value[i].amount
+    }
+    return value
+  })
+  const expenseText = computed((): string => formatMoney(expense.value))
+  const isOverBudget = computed((): boolean => budget.value > 0 && expense.value > budget.value)
+  const progressWidth = computed((): number => budget.value > 0 ? Math.min(100, Math.round(expense.value * 100 / budget.value)) : 0)
+  const remainingText = computed((): string => isOverBudget.value ? `超支 ¥${formatMoney(expense.value - budget.value)}` : `剩余 ¥${formatMoney(budget.value - expense.value)}`)
+
+  async function loadData(): Promise<void> {
+    try {
+      await initDatabase()
+      records.value = await getMonthRecords(selectedMonth.value)
+      budget.value = await getBudget(selectedMonth.value)
+      amountText.value = budget.value > 0 ? formatMoney(budget.value) : ''
+    } catch (error) {
+      console.error('读取预算失败', error)
+      uni.showToast({ title: '预算读取失败', icon: 'none' })
+    }
+  }
+
+  function changeMonth(offset: number): void {
+    selectedMonth.value = shiftMonth(selectedMonth.value, offset)
+    loadData()
+  }
+
+  async function save(): Promise<void> {
+    const amount = Number(amountText.value)
+    if (amountText.value.trim().length == 0 || isNaN(amount) || amount < 0 || amount > 99999999) {
+      uni.showToast({ title: '请输入有效预算金额', icon: 'none' })
+      return
+    }
+    try {
+      const cents = Math.round(amount * 100)
+      await saveBudget(selectedMonth.value, cents)
+      budget.value = cents
+      uni.showToast({ title: '预算已保存', icon: 'success' })
+      setTimeout(() => uni.navigateBack(), 300)
+    } catch (error) {
+      console.error('保存预算失败', error)
+      uni.showToast({ title: '保存失败，请重试', icon: 'none' })
+    }
+  }
+
+  function clearBudget(): void {
+    uni.showModal({
+      title: '取消预算',
+      content: '仅取消本月预算，不会删除任何账单。',
+      success: async (result) => {
+        if (!result.confirm) return
+        await saveBudget(selectedMonth.value, 0)
+        budget.value = 0
+        amountText.value = ''
+        uni.showToast({ title: '已取消', icon: 'success' })
+      }
+    })
+  }
+
+  onLoad((options: OnLoadOptions) => {
+    const month = options['month']
+    if (month != null && month.length == 7) selectedMonth.value = month
+    loadData()
+  })
+</script>
+
+<style>
+  page { background-color: #F6F7FB; }
+  .scroll { flex: 1; background-color: #F6F7FB; }
+  .page { padding: 14px 16px 35px; }
+  .month-card { height: 48px; flex-direction: row; align-items: center; justify-content: space-between; padding: 0 12px; border-radius: 16px; background-color: #FFFFFF; }
+  .month-arrow { width: 45px; color: #6C63FF; font-size: 29px; text-align: center; line-height: 38px; }
+  .month-title { color: #303143; font-size: 16px; font-weight: 600; }
+  .overview-card { padding: 24px 22px; margin-top: 14px; border-radius: 22px; background-image: linear-gradient(to bottom right, #625BF6, #8170E8); }
+  .overview-label { color: #DCD9FF; font-size: 12px; }
+  .overview-expense { color: #FFFFFF; font-size: 36px; font-weight: 600; margin-top: 8px; }
+  .overview-meta { margin-top: 5px; }
+  .overview-meta-text { color: #DCD9FF; font-size: 11px; }
+  .progress-track { height: 7px; margin-top: 22px; border-radius: 4px; background-color: #FFFFFF26; overflow: hidden; }
+  .progress-value { height: 7px; border-radius: 4px; background-color: #FFFFFF; }
+  .progress-value.over { background-color: #FFD4D8; }
+  .budget-meta { flex-direction: row; justify-content: space-between; margin-top: 9px; }
+  .budget-meta-text { color: #E7E4FF; font-size: 11px; }
+  .budget-meta-text.over { color: #FFE1E4; }
+  .edit-card { padding: 20px; margin-top: 14px; border-radius: 20px; background-color: #FFFFFF; }
+  .edit-title { color: #303143; font-size: 16px; font-weight: 600; }
+  .edit-caption { color: #9295A5; font-size: 11px; margin-top: 5px; }
+  .budget-input-wrap { height: 68px; flex-direction: row; align-items: center; margin-top: 18px; padding: 0 16px; border-radius: 15px; background-color: #F6F5FF; }
+  .budget-currency { color: #5D55D8; font-size: 22px; margin-right: 8px; }
+  .budget-input { flex: 1; height: 66px; color: #37334F; font-size: 30px; font-weight: 600; }
+  .budget-placeholder { color: #C7C4E5; }
+  .preset-row { flex-direction: row; justify-content: space-between; margin-top: 16px; }
+  .preset-item { width: 23%; height: 34px; border-radius: 10px; align-items: center; justify-content: center; background-color: #F2F2F7; }
+  .preset-active { background-color: #E5E2FF; }
+  .preset-text { color: #6F7182; font-size: 12px; }
+  .save-button { height: 50px; line-height: 50px; padding: 0; margin-top: 22px; border-radius: 16px; background-color: #6C63FF; }
+  .save-button-text { color: #FFFFFF; font-size: 16px; font-weight: 600; line-height: 50px; }
+  .save-active { background-color: #584FD8; }
+  .clear-button { height: 44px; line-height: 44px; padding: 0; margin-top: 10px; background-color: transparent; }
+  .clear-button-text { color: #9295A5; font-size: 13px; line-height: 44px; }
+  .tip-card { padding: 17px 18px; margin-top: 12px; border-radius: 16px; background-color: #EEECFF; }
+  .tip-title { color: #625BD0; font-size: 12px; font-weight: 600; }
+  .tip-text { color: #77758C; font-size: 12px; line-height: 20px; margin-top: 6px; }
+</style>

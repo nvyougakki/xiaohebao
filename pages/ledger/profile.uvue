@@ -1,0 +1,230 @@
+<template>
+  <scroll-view class="scroll" direction="vertical" :show-scrollbar="false">
+  <view class="page">
+    <view class="profile-card">
+      <view class="brand-row">
+        <view class="brand-mark"><text class="brand-mark-text">分</text></view>
+        <view class="brand-copy"><text class="brand-name">分厘记账</text><text class="brand-slogan">简单记录，清楚生活</text></view>
+      </view>
+      <view class="privacy-pill"><view class="privacy-dot"></view><text class="privacy-text">所有数据仅保存在本机</text></view>
+      <view class="profile-stats">
+        <view class="profile-stat"><text class="profile-stat-value">{{ records.length }}</text><text class="profile-stat-label">累计账单</text></view>
+        <view class="profile-stat"><text class="profile-stat-value">{{ recordDays }}</text><text class="profile-stat-label">记账天数</text></view>
+        <view class="profile-stat"><text class="profile-stat-value">¥{{ balanceText }}</text><text class="profile-stat-label">累计结余</text></view>
+      </view>
+    </view>
+
+    <text class="group-title">账务管理</text>
+    <view class="menu-card">
+      <view class="menu-row" hover-class="menu-active" @click="openBudget">
+        <view class="menu-icon purple"><text class="menu-icon-text">预</text></view><view class="menu-copy"><text class="menu-title">月度预算</text><text class="menu-desc">规划支出，实时掌握剩余额度</text></view><text class="menu-arrow">›</text>
+      </view>
+      <view class="menu-row menu-row-last" hover-class="menu-active" @click="openCategories">
+        <view class="menu-icon orange"><text class="menu-icon-text orange-text">类</text></view><view class="menu-copy"><text class="menu-title">分类管理</text><text class="menu-desc">添加属于你的收支分类</text></view><text class="menu-arrow">›</text>
+      </view>
+    </view>
+
+    <text class="group-title">数据与安全</text>
+    <view class="menu-card">
+      <view class="menu-row" hover-class="menu-active" @click="openDatabase">
+        <view class="menu-icon blue"><text class="menu-icon-text blue-text">库</text></view><view class="menu-copy"><text class="menu-title">数据库管理</text><text class="menu-desc">导入/切换 SQLite 文件，自动备份并记录日志</text></view><text class="menu-arrow">›</text>
+      </view>
+      <view class="menu-row" hover-class="menu-active" @click="exportData">
+        <view class="menu-icon green"><text class="menu-icon-text green-text">导</text></view><view class="menu-copy"><text class="menu-title">导出数据库</text><text class="menu-desc">复制 SQLite 文件到手机 Download/feili 目录</text></view><text class="menu-arrow">›</text>
+      </view>
+      <view class="menu-row menu-row-last" hover-class="menu-active" @click="clearData">
+        <view class="menu-icon red"><text class="menu-icon-text red-text">清</text></view><view class="menu-copy"><text class="menu-title danger">清空账单</text><text class="menu-desc">删除全部账单和预算，账户余额归零</text></view><text class="menu-arrow">›</text>
+      </view>
+    </view>
+
+    <view class="local-card">
+      <text class="local-title">你的账目，只属于你</text>
+      <text class="local-text">无需注册账号，不上传账单，不接入云端。卸载应用或清理应用数据前，请先导出备份。</text>
+      <view class="local-points"><text class="local-point">本地 SQLite 数据库</text><text class="local-point">无广告与云端同步</text></view>
+    </view>
+    <text class="version">分厘记账 · Version 1.0.0</text>
+  </view>
+  </scroll-view>
+</template>
+
+<script setup lang="ts">
+  import { clearAllRecords, getAllRecords, getDatabasePath, initDatabase } from '@/common/ledger/database'
+  import { currentMonth, formatMoney, pad2, summarize } from '@/common/ledger/model'
+  import type { LedgerRecord } from '@/common/ledger/model'
+
+  const records = ref<LedgerRecord[]>([])
+  const summary = computed(() => summarize(records.value))
+  const balanceText = computed((): string => formatMoney(summary.value.income - summary.value.expense))
+  const recordDays = computed((): number => {
+    const days: string[] = []
+    for (let i = 0; i < records.value.length; i++) {
+      const day = records.value[i].occurredAt.substring(0, 10)
+      if (days.indexOf(day) < 0) days.push(day)
+    }
+    return days.length
+  })
+
+  async function loadData(): Promise<void> {
+    try {
+      await initDatabase()
+      records.value = await getAllRecords()
+    } catch (error) {
+      console.error('读取账户数据失败', error)
+      uni.showToast({ title: '数据读取失败', icon: 'none' })
+    }
+  }
+
+  function openBudget(): void {
+    uni.navigateTo({ url: `/pages/ledger/budget?month=${currentMonth()}` })
+  }
+
+  function openDatabase(): void {
+    uni.navigateTo({ url: '/pages/ledger/database' })
+  }
+
+  function openCategories(): void {
+    uni.navigateTo({ url: '/pages/ledger/categories' })
+  }
+
+  function timeStamp(): string {
+    const now = new Date()
+    const text = `${now.getFullYear()}${pad2(now.getMonth() + 1)}${pad2(now.getDate())}_${pad2(now.getHours())}${pad2(now.getMinutes())}${pad2(now.getSeconds())}`
+    return text
+  }
+
+  async function exportData(): Promise<void> {
+    try {
+      await initDatabase()
+      const source = getDatabasePath()
+      if (source.length == 0) {
+        uni.showToast({ title: '数据库尚未就绪', icon: 'none' })
+        return
+      }
+      const fileName = `fenli_ledger_${timeStamp()}.db`
+      const fs = uni.getFileSystemManager()
+      const publicDir = '/storage/emulated/0/Download/feili'
+      try {
+        fs.mkdirSync(publicDir, true)
+      } catch (mkdirError) {
+        // 目录已存在时会抛错，忽略即可
+        console.log('导出目录已存在或创建失败，继续尝试写入', mkdirError)
+      }
+      try {
+        const target = `${publicDir}/${fileName}`
+        fs.copyFileSync(source, target)
+        uni.showModal({
+          title: '导出成功',
+          content: `数据库文件已保存到：\n${target}`,
+          showCancel: false,
+          confirmText: '知道了'
+        })
+        return
+      } catch (publicError) {
+        console.error('写入公共下载目录失败', publicError)
+      }
+      // 写入公共目录失败：通常是 Android 11+ 未授予「所有文件访问权限」
+      uni.showModal({
+        title: '需要文件访问权限',
+        content: 'Android 11 及以上系统需要授予「所有文件访问权限」，才能把数据库写入手机 Download/feili 目录。开启后回来重新导出即可。',
+        confirmText: '去设置',
+        cancelText: '存到应用目录',
+        success: (result) => {
+          if (result.confirm) {
+            try {
+              uni.openAppAuthorizeSetting({})
+            } catch (settingError) {
+              console.error('打开权限设置失败', settingError)
+              uni.showToast({ title: '请到系统设置中授权', icon: 'none' })
+            }
+            return
+          }
+          try {
+            const fallback = `${uni.env.USER_DATA_PATH}/${fileName}`
+            uni.getFileSystemManager().copyFileSync(source, fallback)
+            uni.showModal({
+              title: '已保存到应用目录',
+              content: `文件路径：\n${fallback}\n\n如需放到手机 Download 目录，请授予「所有文件访问权限」后再导出一次。`,
+              showCancel: false,
+              confirmText: '知道了'
+            })
+          } catch (fallbackError) {
+            console.error('写入应用目录失败', fallbackError)
+            uni.showToast({ title: '导出失败，请重试', icon: 'none' })
+          }
+        }
+      })
+    } catch (error) {
+      console.error('导出数据库失败', error)
+      uni.showToast({ title: '导出失败，请重试', icon: 'none' })
+    }
+  }
+
+  function clearData(): void {
+    uni.showModal({
+      title: '确认清空全部账单？',
+      content: '此操作会永久删除所有账单和预算，且无法恢复。建议先导出备份。',
+      confirmText: '全部清空',
+      confirmColor: '#EF6A75',
+      success: async (result) => {
+        if (!result.confirm) return
+        try {
+          await clearAllRecords()
+          records.value = []
+          uni.showToast({ title: '账单已清空', icon: 'success' })
+        } catch (error) {
+          console.error('清空账单失败', error)
+          uni.showToast({ title: '操作失败，请重试', icon: 'none' })
+        }
+      }
+    })
+  }
+
+  onPageShow(() => loadData())
+</script>
+
+<style>
+  page { background-color: #F6F7FB; }
+  .scroll { flex: 1; background-color: #F6F7FB; }
+  .page { padding: 16px 16px 35px; }
+  .profile-card { padding: 22px; border-radius: 24px; background-image: linear-gradient(to bottom right, #625BF6, #8170E8); }
+  .brand-row { flex-direction: row; align-items: center; }
+  .brand-mark { width: 52px; height: 52px; border-radius: 17px; align-items: center; justify-content: center; background-color: #FFFFFF; }
+  .brand-mark-text { color: #625BF6; font-size: 26px; font-weight: 700; }
+  .brand-copy { margin-left: 13px; }
+  .brand-name { color: #FFFFFF; font-size: 21px; font-weight: 600; }
+  .brand-slogan { color: #DCD9FF; font-size: 12px; margin-top: 5px; }
+  .privacy-pill { align-self: flex-start; flex-direction: row; align-items: center; padding: 7px 11px; margin-top: 20px; border-radius: 14px; background-color: #FFFFFF18; }
+  .privacy-dot { width: 6px; height: 6px; border-radius: 3px; background-color: #B9F5D7; margin-right: 7px; }
+  .privacy-text { color: #EEECFF; font-size: 11px; }
+  .profile-stats { flex-direction: row; margin-top: 24px; }
+  .profile-stat { flex: 1; align-items: center; }
+  .profile-stat-value { color: #FFFFFF; font-size: 17px; font-weight: 600; }
+  .profile-stat-label { color: #DCD9FF; font-size: 10px; margin-top: 6px; }
+  .group-title { color: #777A8D; font-size: 12px; margin: 23px 5px 10px; }
+  .menu-card { padding: 0 16px; border-radius: 20px; background-color: #FFFFFF; }
+  .menu-row { min-height: 74px; flex-direction: row; align-items: center; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #F1F1F6; }
+  .menu-row-last { border-bottom-width: 0; }
+  .menu-active { background-color: #F8F7FF; }
+  .menu-icon { width: 40px; height: 40px; border-radius: 13px; align-items: center; justify-content: center; }
+  .menu-icon.purple { background-color: #EEECFF; }
+  .menu-icon.blue { background-color: #E8F1FD; }
+  .menu-icon.orange { background-color: #FFF0E6; }
+  .menu-icon.green { background-color: #E4F6EF; }
+  .menu-icon.red { background-color: #FDECEE; }
+  .menu-icon-text { color: #625BD0; font-size: 15px; font-weight: 600; }
+  .orange-text { color: #D78346; }
+  .blue-text { color: #3D80D6; }
+  .green-text { color: #379575; }
+  .red-text { color: #DF6670; }
+  .menu-copy { flex: 1; margin-left: 12px; }
+  .menu-title { color: #37384A; font-size: 14px; font-weight: 500; }
+  .menu-title.danger { color: #D95964; }
+  .menu-desc { color: #A0A2B0; font-size: 10px; margin-top: 5px; }
+  .menu-arrow { color: #B7B9C4; font-size: 24px; margin-left: 8px; }
+  .local-card { padding: 20px; margin-top: 22px; border-radius: 20px; background-color: #EEECFF; }
+  .local-title { color: #514ABD; font-size: 15px; font-weight: 600; }
+  .local-text { color: #747289; font-size: 12px; line-height: 20px; margin-top: 8px; }
+  .local-points { flex-direction: row; margin-top: 13px; }
+  .local-point { padding: 5px 8px; margin-right: 8px; border-radius: 8px; background-color: #FFFFFF90; color: #6C65B4; font-size: 9px; }
+  .version { text-align: center; color: #B1B3BE; font-size: 10px; margin-top: 25px; }
+</style>

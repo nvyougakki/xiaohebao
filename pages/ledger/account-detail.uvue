@@ -1,0 +1,412 @@
+<template>
+  <view class="root">
+    <scroll-view class="scroll" direction="vertical" :show-scrollbar="false">
+      <view class="body">
+        <view class="balance-card">
+          <view class="balance-head">
+            <view class="account-icon" :style="{ backgroundColor: '#FFFFFF22' }">
+              <text class="account-icon-text">{{ account.icon }}</text>
+            </view>
+            <view class="balance-copy">
+              <text class="account-name">{{ account.name }}</text>
+              <text class="account-tag">{{ account.isDefault ? '默认账户' : '自定义账户' }}</text>
+            </view>
+            <text class="setting-link" @click="openSettings">设置 ›</text>
+          </view>
+          <text class="balance-label">当前余额</text>
+          <view class="balance-row">
+            <text class="balance-currency">¥</text>
+            <text class="balance-value">{{ balanceText }}</text>
+          </view>
+          <view class="action-row">
+            <button class="primary-button" hover-class="primary-button-active" @click="addRecord"><text class="primary-button-text">记一笔</text></button>
+            <button class="modify-button" hover-class="modify-button-active" @click="openBalanceEditor"><text class="modify-button-text">修改余额</text></button>
+          </view>
+          <view class="stat-row">
+            <view class="stat-item"><text class="stat-label">累计收入</text><text class="stat-value">+¥{{ incomeText }}</text></view>
+            <view class="stat-divider"></view>
+            <view class="stat-item"><text class="stat-label">累计支出</text><text class="stat-value">-¥{{ expenseText }}</text></view>
+            <view class="stat-divider"></view>
+            <view class="stat-item"><text class="stat-label">笔数</text><text class="stat-value">{{ records.length }}</text></view>
+          </view>
+        </view>
+
+        <view class="list-header">
+          <text class="list-title">账户收支明细</text>
+          <text class="list-caption">共 {{ records.length }} 笔</text>
+        </view>
+
+        <view v-if="groups.length > 0" class="groups">
+          <view v-for="group in groups" :key="group.date" class="day-group">
+            <view class="day-header">
+              <text class="day-title">{{ group.title }}</text>
+              <text class="day-total">{{ group.total }}</text>
+            </view>
+            <view class="record-card">
+              <view v-for="item in group.items" :key="item.key" class="flow-row" hover-class="flow-row-active" @click="openFlowItem(item)">
+                <view class="flow-icon" :style="{ backgroundColor: item.color + '18' }"><text class="flow-icon-text" :style="{ color: item.color }">{{ item.icon }}</text></view>
+                <view class="flow-copy">
+                  <text class="flow-title">{{ item.title }}</text>
+                  <text class="flow-subtitle">{{ item.subtitle }}</text>
+                </view>
+                <text class="flow-amount" :style="{ color: item.amountColor }">{{ item.amountText }}</text>
+              </view>
+            </view>
+          </view>
+        </view>
+        <view v-else class="empty-state">
+          <view class="empty-icon"><text class="empty-icon-text">账</text></view>
+          <text class="empty-title">该账户还没有收支记录</text>
+          <text class="empty-desc">使用这个账户记一笔，明细会显示在这里</text>
+        </view>
+      </view>
+    </scroll-view>
+
+    <view v-if="showEditor" class="mask" @click="closeEditor"></view>
+    <view v-if="showEditor" class="sheet">
+      <view class="sheet-head">
+        <text class="sheet-title">{{ editingBalance ? '修改余额' : '账户设置' }}</text>
+        <text class="sheet-close" @click="closeEditor">×</text>
+      </view>
+
+      <template v-if="!editingBalance">
+        <text class="field-label">账户名称</text>
+        <view class="field-box">
+          <input v-model="nameText" class="field-input" type="text" placeholder="账户名称" placeholder-class="field-placeholder" :maxlength="8" />
+        </view>
+      </template>
+
+      <text class="field-label">{{ editingBalance ? '新的余额' : '账户余额' }}</text>
+      <view class="field-box">
+        <text class="field-currency">¥</text>
+        <input v-model="balanceInput" class="field-input balance-input" type="digit" placeholder="0.00" placeholder-class="field-placeholder" :maxlength="12" />
+      </view>
+      <text class="field-hint">余额有变动时，可选择是否把差额记录成一笔收支</text>
+
+      <button class="sheet-save" hover-class="sheet-save-active" @click="submitEditor"><text class="sheet-save-text">保存</text></button>
+      <button v-if="!editingBalance" class="sheet-delete" @click="removeAccount"><text class="sheet-delete-text">删除账户</text></button>
+    </view>
+  </view>
+</template>
+
+<script setup lang="ts">
+  import { deleteAccount, deleteTransfer, getAccount, getAccountRecords, getAccountTransfers, getLeafAccounts, initDatabase, renameAccount, setAccountBalance } from '@/common/ledger/database'
+  import { dateLabel, currentDate, formatMoney, summarize } from '@/common/ledger/model'
+  import type { Account, LedgerRecord, Transfer } from '@/common/ledger/model'
+
+  type FlowItem = { key: string, kind: 'record' | 'transfer', id: number, occurredAt: string, title: string, subtitle: string, amountText: string, amountColor: string, icon: string, color: string }
+  type DayGroup = { date: string, title: string, total: string, items: FlowItem[] }
+
+  const accountId = ref(0)
+  const account = ref<Account>({ id: 0, name: '', balance: 0, icon: '账', color: '#6C63FF', isDefault: false })
+  const records = ref<LedgerRecord[]>([])
+  const transfers = ref<Transfer[]>([])
+  const accounts = ref<Account[]>([])
+  const showEditor = ref(false)
+  const editingBalance = ref(false)
+  const nameText = ref('')
+  const balanceInput = ref('')
+
+  const balanceText = computed((): string => formatMoney(account.value.balance))
+  const summary = computed(() => summarize(records.value))
+  const incomeText = computed((): string => formatMoney(summary.value.income))
+  const expenseText = computed((): string => formatMoney(summary.value.expense))
+  const groups = computed((): DayGroup[] => {
+    const items: FlowItem[] = []
+    const list = records.value
+    for (let i = 0; i < list.length; i++) {
+      const item = list[i]
+      const isExpense = item.type == 'expense'
+      items.push({
+        key: `r-${item.id}`,
+        kind: 'record',
+        id: item.id,
+        occurredAt: item.occurredAt,
+        title: item.category,
+        subtitle: `${item.occurredAt.substring(11, 16)}${item.note.length > 0 ? ' · ' + item.note : ''}`,
+        amountText: `${isExpense ? '-' : '+'}¥${formatMoney(item.amount)}`,
+        amountColor: isExpense ? '#333448' : '#2D9B73',
+        icon: item.icon,
+        color: item.color
+      })
+    }
+    const transferList = transfers.value
+    for (let i = 0; i < transferList.length; i++) {
+      const item = transferList[i]
+      const isOut = item.fromAccountId == account.value.id || (item.fromAccountId == 0 && item.fromAccount == account.value.name)
+      items.push({
+        key: `t-${item.id}`,
+        kind: 'transfer',
+        id: item.id,
+        occurredAt: item.occurredAt,
+        title: isOut ? `转账至 ${item.toAccount}` : `转账来自 ${item.fromAccount}`,
+        subtitle: `${item.occurredAt.substring(11, 16)}${item.note.length > 0 ? ' · ' + item.note : ''}`,
+        amountText: `${isOut ? '-' : '+'}¥${formatMoney(item.amount)}`,
+        amountColor: isOut ? '#333448' : '#2D9B73',
+        icon: '转',
+        color: '#6C63FF'
+      })
+    }
+    items.sort((a: FlowItem, b: FlowItem): number => a.occurredAt < b.occurredAt ? 1 : (a.occurredAt > b.occurredAt ? -1 : 0))
+    const result: DayGroup[] = []
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i]
+      const date = item.occurredAt.substring(0, 10)
+      let group: DayGroup | null = null
+      for (let j = 0; j < result.length; j++) {
+        if (result[j].date == date) group = result[j]
+      }
+      if (group == null) {
+        group = { date: date, title: dateLabel(date), total: '', items: [] }
+        result.push(group)
+      }
+      group.items.push(item)
+    }
+    for (let i = 0; i < result.length; i++) {
+      const dayRecords: LedgerRecord[] = []
+      for (let j = 0; j < records.value.length; j++) {
+        if (records.value[j].occurredAt.startsWith(result[i].date)) dayRecords.push(records.value[j])
+      }
+      if (dayRecords.length == 0) continue
+      const value = summarize(dayRecords)
+      result[i].total = value.income > 0 && value.expense > 0
+        ? `收 ¥${formatMoney(value.income)}  支 ¥${formatMoney(value.expense)}`
+        : (value.income > 0 ? `+¥${formatMoney(value.income)}` : `-¥${formatMoney(value.expense)}`)
+    }
+    return result
+  })
+
+  async function loadData(): Promise<void> {
+    try {
+      await initDatabase()
+      const current = await getAccount(accountId.value)
+      if (current == null) {
+        uni.showToast({ title: '账户不存在', icon: 'none' })
+        uni.navigateBack()
+        return
+      }
+      account.value = current
+      records.value = await getAccountRecords(current.id, current.name)
+      transfers.value = await getAccountTransfers(current.id, current.name)
+      accounts.value = await getLeafAccounts()
+      uni.setNavigationBarTitle({ title: current.name })
+    } catch (error) {
+      console.error('读取账户详情失败', error)
+      uni.showToast({ title: '账户读取失败', icon: 'none' })
+    }
+  }
+
+  function openBalanceEditor(): void {
+    editingBalance.value = true
+    nameText.value = account.value.name
+    balanceInput.value = formatMoney(account.value.balance)
+    showEditor.value = true
+  }
+
+  function openSettings(): void {
+    editingBalance.value = false
+    nameText.value = account.value.name
+    balanceInput.value = formatMoney(account.value.balance)
+    showEditor.value = true
+  }
+
+  function closeEditor(): void {
+    showEditor.value = false
+  }
+
+  async function submitEditor(): Promise<void> {
+    const balance = Number(balanceInput.value)
+    if (balanceInput.value.trim().length == 0 || isNaN(balance)) {
+      uni.showToast({ title: '请输入有效余额', icon: 'none' })
+      return
+    }
+    if (Math.abs(balance) > 99999999) {
+      uni.showToast({ title: '余额超出范围', icon: 'none' })
+      return
+    }
+    const cents = Math.round(balance * 100)
+    const name = nameText.value.trim()
+    if (!editingBalance.value) {
+      if (name.length == 0) {
+        uni.showToast({ title: '请输入账户名称', icon: 'none' })
+        return
+      }
+      if (name != account.value.name) {
+        try {
+          await renameAccount(accountId.value, name)
+        } catch (error) {
+          console.error('重命名账户失败', error)
+          uni.showToast({ title: '账户名称已存在', icon: 'none' })
+          return
+        }
+      }
+    }
+    if (cents == account.value.balance) {
+      closeEditor()
+      await loadData()
+      uni.showToast({ title: '已保存', icon: 'success' })
+      return
+    }
+    const diff = cents - account.value.balance
+    const diffType = diff > 0 ? '收入' : '支出'
+    uni.showModal({
+      title: `余额变动 ¥${formatMoney(Math.abs(diff))}`,
+      content: `是否把这次变动记录为一笔${diffType}？\n选择“仅改余额”则只更新余额，不生成账单。`,
+      confirmText: '记录账单',
+      cancelText: '仅改余额',
+      success: async (result) => {
+        try {
+          await setAccountBalance(accountId.value, cents, result.confirm)
+          closeEditor()
+          await loadData()
+          uni.showToast({ title: result.confirm ? '已记录账单' : '余额已更新', icon: 'success' })
+        } catch (error) {
+          console.error('更新余额失败', error)
+          uni.showToast({ title: '保存失败，请重试', icon: 'none' })
+        }
+      }
+    })
+  }
+
+  function removeAccount(): void {
+    const list = accounts.value
+    if (list.length <= 1) {
+      uni.showToast({ title: '至少保留一个账户', icon: 'none' })
+      return
+    }
+    uni.showModal({
+      title: '删除账户',
+      content: '删除后该账户的余额将不再展示，已有账单会保留。',
+      confirmColor: '#EF6A75',
+      success: async (result) => {
+        if (!result.confirm) return
+        try {
+          await deleteAccount(accountId.value)
+          closeEditor()
+          uni.showToast({ title: '已删除', icon: 'success' })
+          setTimeout(() => uni.navigateBack(), 250)
+        } catch (error) {
+          console.error('删除账户失败', error)
+          uni.showToast({ title: '删除失败，请重试', icon: 'none' })
+        }
+      }
+    })
+  }
+
+  function openFlowItem(item: FlowItem): void {
+    if (item.kind == 'record') {
+      uni.navigateTo({ url: `/pages/ledger/edit?id=${item.id}` })
+      return
+    }
+    const record = findTransfer(item.id)
+    if (record == null) return
+    uni.showModal({
+      title: '转账详情',
+      content: `${record.fromAccount} → ${record.toAccount}\n金额 ¥${formatMoney(record.amount)}\n时间 ${record.occurredAt}${record.note.length > 0 ? '\n备注 ' + record.note : ''}`,
+      confirmText: '删除转账',
+      cancelText: '关闭',
+      confirmColor: '#EF6A75',
+      success: async (result) => {
+        if (!result.confirm) return
+        try {
+          await deleteTransfer(item.id)
+          await loadData()
+          uni.showToast({ title: '已删除', icon: 'success' })
+        } catch (error) {
+          console.error('删除转账失败', error)
+          uni.showToast({ title: '删除失败，请重试', icon: 'none' })
+        }
+      }
+    })
+  }
+
+  function findTransfer(id: number): Transfer | null {
+    const list = transfers.value
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].id == id) return list[i]
+    }
+    return null
+  }
+
+  function addRecord(): void {
+    uni.navigateTo({ url: `/pages/ledger/edit?accountId=${accountId.value}&date=${currentDate()}` })
+  }
+
+  onLoad((options: OnLoadOptions) => {
+    const id = options['id']
+    if (id != null) accountId.value = Number(id)
+    loadData()
+  })
+  onPageShow(() => {
+    if (accountId.value > 0) loadData()
+  })
+</script>
+
+<style>
+  page { background-color: #F6F7FB; }
+  .root { flex: 1; background-color: #F6F7FB; }
+  .scroll { flex: 1; }
+  .body { padding: 14px 16px 35px 16px; }
+  .balance-card { padding: 20px; border-radius: 24px; background-image: linear-gradient(to bottom right, #625BF6, #8A7BF0); }
+  .balance-head { flex-direction: row; align-items: center; }
+  .account-icon { width: 42px; height: 42px; border-radius: 14px; align-items: center; justify-content: center; }
+  .account-icon-text { color: #FFFFFF; font-size: 18px; font-weight: 600; }
+  .balance-copy { flex: 1; margin-left: 11px; }
+  .account-name { color: #FFFFFF; font-size: 17px; font-weight: 600; }
+  .account-tag { color: #DCD9FF; font-size: 10px; margin-top: 4px; }
+  .setting-link { color: #FFFFFF; font-size: 12px; padding: 6px 0 6px 10px; }
+  .balance-label { color: #DCD9FF; font-size: 11px; margin-top: 18px; }
+  .balance-row { flex-direction: row; align-items: center; margin-top: 4px; }
+  .balance-currency { color: #FFFFFF; font-size: 20px; margin-right: 4px; }
+  .balance-value { color: #FFFFFF; font-size: 34px; font-weight: 600; }
+  .action-row { flex-direction: row; margin-top: 14px; }
+  .primary-button { flex: 1; height: 36px; line-height: 36px; padding: 0; border-radius: 18px; background-color: #FFFFFF; }
+  .primary-button-active { background-color: #EFEEFF; }
+  .primary-button-text { color: #5C54D9; font-size: 13px; font-weight: 600; line-height: 36px; }
+  .modify-button { flex: 1; height: 36px; line-height: 36px; padding: 0; margin-left: 10px; border-radius: 18px; background-color: #FFFFFF2E; }
+  .modify-button-active { background-color: #FFFFFF18; }
+  .modify-button-text { color: #FFFFFF; font-size: 13px; font-weight: 500; line-height: 36px; }
+  .stat-row { flex-direction: row; margin-top: 18px; padding-top: 15px; border-top-width: 1px; border-top-style: solid; border-top-color: #FFFFFF26; }
+  .stat-item { flex: 1; align-items: center; }
+  .stat-label { color: #DCD9FF; font-size: 10px; }
+  .stat-value { color: #FFFFFF; font-size: 13px; font-weight: 500; margin-top: 5px; }
+  .stat-divider { width: 1px; height: 24px; background-color: #FFFFFF24; align-self: center; }
+  .list-header { flex-direction: row; align-items: center; justify-content: space-between; margin: 22px 2px 10px 2px; }
+  .list-title { color: #303143; font-size: 16px; font-weight: 600; }
+  .list-caption { color: #A0A2B0; font-size: 11px; }
+  .day-group { margin-top: 10px; }
+  .day-header { flex-direction: row; align-items: center; justify-content: space-between; padding: 0 3px 8px 3px; }
+  .day-title { color: #686B7D; font-size: 12px; font-weight: 500; }
+  .day-total { color: #9295A5; font-size: 11px; }
+  .record-card { border-radius: 18px; overflow: hidden; background-color: #FFFFFF; }
+  .flow-row { min-height: 64px; flex-direction: row; align-items: center; padding: 12px 15px; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #F5F5F9; }
+  .flow-row-active { background-color: #F8F7FF; }
+  .flow-icon { width: 38px; height: 38px; border-radius: 12px; align-items: center; justify-content: center; }
+  .flow-icon-text { font-size: 15px; font-weight: 600; }
+  .flow-copy { flex: 1; margin-left: 11px; }
+  .flow-title { color: #34354A; font-size: 14px; }
+  .flow-subtitle { color: #A0A2B0; font-size: 10px; margin-top: 4px; }
+  .flow-amount { font-size: 15px; font-weight: 600; }
+  .empty-state { align-items: center; padding: 45px 20px 20px 20px; }
+  .empty-icon { width: 58px; height: 58px; align-items: center; justify-content: center; border-radius: 20px; background-color: #EAE9FA; }
+  .empty-icon-text { color: #7770D8; font-size: 21px; }
+  .empty-title { color: #515366; font-size: 14px; margin-top: 16px; }
+  .empty-desc { color: #A0A2B0; font-size: 12px; margin-top: 8px; }
+  .mask { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: #00000055; }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; padding: 20px 18px calc(20px + var(--uni-safe-area-inset-bottom)) 18px; border-top-left-radius: 24px; border-top-right-radius: 24px; background-color: #FFFFFF; }
+  .sheet-head { flex-direction: row; align-items: center; justify-content: space-between; }
+  .sheet-title { color: #2C2D3E; font-size: 17px; font-weight: 600; }
+  .sheet-close { color: #B1B3BE; font-size: 26px; line-height: 26px; padding: 0 4px; }
+  .field-label { color: #777A8D; font-size: 12px; margin-top: 18px; }
+  .field-box { height: 50px; flex-direction: row; align-items: center; margin-top: 8px; padding: 0 14px; border-radius: 13px; background-color: #F6F6FA; }
+  .field-currency { color: #4C4E61; font-size: 17px; margin-right: 7px; }
+  .field-input { flex: 1; height: 48px; color: #303143; font-size: 15px; }
+  .field-placeholder { color: #B3B5C0; }
+  .balance-input { font-size: 20px; font-weight: 600; }
+  .field-hint { color: #AFB1BE; font-size: 10px; margin-top: 8px; }
+  .sheet-save { height: 48px; line-height: 48px; padding: 0; margin-top: 20px; border-radius: 15px; background-color: #6C63FF; }
+  .sheet-save-active { background-color: #584FD8; }
+  .sheet-save-text { color: #FFFFFF; font-size: 15px; font-weight: 600; line-height: 48px; }
+  .sheet-delete { height: 42px; line-height: 42px; padding: 0; margin-top: 8px; background-color: transparent; }
+  .sheet-delete-text { color: #E3616C; font-size: 13px; line-height: 42px; }
+</style>

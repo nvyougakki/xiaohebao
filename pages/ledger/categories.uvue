@@ -1,0 +1,245 @@
+<template>
+  <scroll-view class="scroll" direction="vertical" :show-scrollbar="false">
+    <view class="page">
+      <view class="type-tabs">
+        <view class="type-tab" :class="{ active: selectedType == 'expense' }" @click="switchType('expense')"><text class="type-text" :class="{ active: selectedType == 'expense' }">支出分类</text></view>
+        <view class="type-tab" :class="{ active: selectedType == 'income' }" @click="switchType('income')"><text class="type-text" :class="{ active: selectedType == 'income' }">收入分类</text></view>
+      </view>
+
+      <view class="add-card">
+        <view class="card-heading">
+          <text class="card-title">新建分类</text>
+          <text class="import-button" @click="importCommon">导入常用分类</text>
+        </view>
+        <view class="input-row">
+          <view class="name-preview" :style="{ backgroundColor: selectedColor + '18' }"><text class="name-preview-text" :style="{ color: selectedColor }">{{ previewText }}</text></view>
+          <input v-model="categoryName" class="name-input" type="text" placeholder="分类名称，最多 6 个字" placeholder-class="name-placeholder" :maxlength="6" />
+        </view>
+        <view class="parent-row">
+          <text class="parent-label">所属层级</text>
+          <picker :range="parentOptions" :value="parentIndex" @change="changeParent">
+            <view class="parent-value"><text class="parent-text">{{ parentOptions[parentIndex] }}</text><text class="parent-arrow">›</text></view>
+          </picker>
+        </view>
+        <view class="color-row">
+          <text class="parent-label">标识颜色</text>
+          <view v-for="color in colors" :key="color" class="color-option" :class="{ selected: selectedColor == color }" :style="{ backgroundColor: color }" @click="selectedColor = color"><text v-if="selectedColor == color" class="color-check">✓</text></view>
+        </view>
+        <button class="add-button" hover-class="add-button-active" @click="createCategory"><text class="add-button-text">添加分类</text></button>
+      </view>
+
+      <view class="list-header"><text class="list-title">分类结构</text><text class="list-caption">点一级分类可展开细分</text></view>
+
+      <view class="category-list">
+        <view v-for="root in rootCategories" :key="root.id">
+          <view class="root-row" hover-class="row-active" @click="toggleRoot(root.id)">
+            <view class="category-icon" :style="{ backgroundColor: root.color + '18' }"><text class="category-icon-text" :style="{ color: root.color }">{{ root.icon }}</text></view>
+            <view class="category-copy">
+              <text class="category-name">{{ root.name }}</text>
+              <text class="category-tag">{{ childCount(root.id) }} 个细分</text>
+            </view>
+            <text class="delete-text" @click="removeCategory(root, true)">删除</text>
+            <text class="expand-arrow">{{ expandedId == root.id ? '⌃' : '⌄' }}</text>
+          </view>
+          <view v-if="expandedId == root.id" class="child-list">
+            <view v-for="child in childrenOf(root.id)" :key="child.id" class="child-row">
+              <view class="child-dot" :style="{ backgroundColor: child.color }"></view>
+              <text class="child-name">{{ child.name }}</text>
+              <text class="delete-text" @click="removeCategory(child, false)">删除</text>
+            </view>
+            <view v-if="childCount(root.id) == 0" class="child-empty"><text class="child-empty-text">暂无细分，可在上方添加</text></view>
+          </view>
+        </view>
+      </view>
+
+      <view class="note-card"><text class="note-text">删除分类不会删除已有账单，历史账单会保留当时的分类名称和颜色。删除一级分类会同时删除它下面的细分。</text></view>
+    </view>
+  </scroll-view>
+</template>
+
+<script setup lang="ts">
+  import { addCategory, deleteCategory, getCategories, importCommonCategories, initDatabase } from '@/common/ledger/database'
+  import { CATEGORY_COLORS } from '@/common/ledger/model'
+  import type { Category, RecordType } from '@/common/ledger/model'
+
+  const colors = CATEGORY_COLORS
+  const selectedType = ref<RecordType>('expense')
+  const categories = ref<Category[]>([])
+  const categoryName = ref('')
+  const selectedColor = ref(colors[0])
+  const parentIndex = ref(0)
+  const expandedId = ref(0)
+
+  const previewText = computed((): string => categoryName.value.trim().length > 0 ? categoryName.value.trim().substring(0, 1) : '类')
+  const rootCategories = computed((): Category[] => {
+    const result: Category[] = []
+    for (let i = 0; i < categories.value.length; i++) {
+      const item = categories.value[i]
+      if (item.type == selectedType.value && item.parentId == 0) result.push(item)
+    }
+    return result
+  })
+  const parentOptions = computed((): string[] => {
+    const result: string[] = ['作为一级分类']
+    const roots = rootCategories.value
+    for (let i = 0; i < roots.length; i++) {
+      result.push(`添加到「${roots[i].name}」`)
+    }
+    return result
+  })
+
+  function childrenOf(rootId: number): Category[] {
+    const result: Category[] = []
+    for (let i = 0; i < categories.value.length; i++) {
+      const item = categories.value[i]
+      if (item.parentId == rootId) result.push(item)
+    }
+    return result
+  }
+
+  function childCount(rootId: number): number {
+    return childrenOf(rootId).length
+  }
+
+  async function loadData(): Promise<void> {
+    try {
+      await initDatabase()
+      const expense = await getCategories('expense')
+      const income = await getCategories('income')
+      categories.value = expense.concat(income)
+    } catch (error) {
+      console.error('读取分类失败', error)
+      uni.showToast({ title: '分类读取失败', icon: 'none' })
+    }
+  }
+
+  function switchType(type: RecordType): void {
+    if (selectedType.value == type) return
+    selectedType.value = type
+    parentIndex.value = 0
+    expandedId.value = 0
+  }
+
+  function changeParent(event: UniPickerChangeEvent): void {
+    parentIndex.value = Number(event.detail.value)
+  }
+
+  function toggleRoot(id: number): void {
+    expandedId.value = expandedId.value == id ? 0 : id
+  }
+
+  async function importCommon(): Promise<void> {
+    try {
+      await importCommonCategories()
+      await loadData()
+      uni.showToast({ title: '常用分类已导入', icon: 'success' })
+    } catch (error) {
+      console.error('导入常用分类失败', error)
+      uni.showToast({ title: '导入失败，请重试', icon: 'none' })
+    }
+  }
+
+  async function createCategory(): Promise<void> {
+    const name = categoryName.value.trim()
+    if (name.length == 0) {
+      uni.showToast({ title: '请输入分类名称', icon: 'none' })
+      return
+    }
+    let parentId = 0
+    if (parentIndex.value > 0) {
+      const roots = rootCategories.value
+      if (parentIndex.value - 1 < roots.length) parentId = roots[parentIndex.value - 1].id
+    }
+    for (let i = 0; i < categories.value.length; i++) {
+      const item = categories.value[i]
+      if (item.name == name && item.type == selectedType.value) {
+        uni.showToast({ title: '该分类已存在', icon: 'none' })
+        return
+      }
+    }
+    try {
+      await addCategory(name, selectedType.value, selectedColor.value, parentId)
+      categoryName.value = ''
+      await loadData()
+      if (parentId > 0) expandedId.value = parentId
+      uni.showToast({ title: '分类已添加', icon: 'success' })
+    } catch (error) {
+      console.error('添加分类失败', error)
+      uni.showToast({ title: '添加失败，请重试', icon: 'none' })
+    }
+  }
+
+  function removeCategory(item: Category, isRoot: boolean): void {
+    const content = isRoot ? `确定删除「${item.name}」及其下全部细分类吗？已有账单会保留。` : `确定删除「${item.name}」吗？已有账单会保留。`
+    uni.showModal({
+      title: '删除分类',
+      content: content,
+      confirmColor: '#EF6A75',
+      success: async (result) => {
+        if (!result.confirm) return
+        try {
+          await deleteCategory(item.id)
+          await loadData()
+          uni.showToast({ title: '已删除', icon: 'success' })
+        } catch (error) {
+          console.error('删除分类失败', error)
+          uni.showToast({ title: '删除失败', icon: 'none' })
+        }
+      }
+    })
+  }
+
+  onPageShow(() => loadData())
+</script>
+
+<style>
+  page { background-color: #F6F7FB; }
+  .scroll { flex: 1; background-color: #F6F7FB; }
+  .page { padding: 14px 16px 35px 16px; }
+  .type-tabs { flex-direction: row; padding: 4px; border-radius: 13px; background-color: #E9EAF1; }
+  .type-tab { flex: 1; height: 36px; border-radius: 10px; align-items: center; justify-content: center; }
+  .type-tab.active { background-color: #FFFFFF; }
+  .type-text { color: #858797; font-size: 13px; }
+  .type-text.active { color: #5D55D8; font-weight: 600; }
+  .add-card { padding: 18px; margin-top: 14px; border-radius: 20px; background-color: #FFFFFF; }
+  .card-heading { flex-direction: row; align-items: center; justify-content: space-between; }
+  .card-title { color: #303143; font-size: 15px; font-weight: 600; }
+  .import-button { padding: 6px 12px; border-radius: 10px; background-color: #EFEEFF; color: #625BD0; font-size: 11px; }
+  .input-row { height: 52px; flex-direction: row; align-items: center; margin-top: 12px; }
+  .name-preview { width: 42px; height: 42px; border-radius: 14px; align-items: center; justify-content: center; }
+  .name-preview-text { font-size: 17px; font-weight: 600; }
+  .name-input { flex: 1; height: 44px; margin-left: 10px; padding: 0 12px; border-radius: 12px; background-color: #F6F6FA; color: #343548; font-size: 13px; }
+  .name-placeholder { color: #AFB1BE; }
+  .parent-row { flex-direction: row; align-items: center; justify-content: space-between; margin-top: 12px; padding: 12px 14px; border-radius: 12px; background-color: #F6F6FA; }
+  .parent-label { color: #858797; font-size: 12px; }
+  .parent-value { flex-direction: row; align-items: center; }
+  .parent-text { color: #3A3B4D; font-size: 12px; }
+  .parent-arrow { color: #AFB1BE; font-size: 18px; margin-left: 8px; }
+  .color-row { flex-direction: row; align-items: center; margin-top: 14px; }
+  .color-option { width: 24px; height: 24px; margin-left: 11px; border-radius: 12px; align-items: center; justify-content: center; }
+  .color-check { color: #FFFFFF; font-size: 12px; font-weight: 600; }
+  .add-button { height: 44px; line-height: 44px; padding: 0; margin-top: 16px; border-radius: 13px; background-color: #6C63FF; }
+  .add-button-active { background-color: #584FD8; }
+  .add-button-text { color: #FFFFFF; font-size: 14px; font-weight: 600; line-height: 44px; }
+  .list-header { flex-direction: row; align-items: center; justify-content: space-between; margin: 22px 2px 10px 2px; }
+  .list-title { color: #303143; font-size: 16px; font-weight: 600; }
+  .list-caption { color: #A0A2B0; font-size: 11px; }
+  .category-list { border-radius: 18px; overflow: hidden; background-color: #FFFFFF; }
+  .root-row { min-height: 66px; flex-direction: row; align-items: center; padding: 10px 16px; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #F3F3F7; }
+  .row-active { background-color: #F8F7FF; }
+  .category-icon { width: 40px; height: 40px; border-radius: 13px; align-items: center; justify-content: center; }
+  .category-icon-text { font-size: 16px; font-weight: 600; }
+  .category-copy { flex: 1; margin-left: 12px; }
+  .category-name { color: #3D3E50; font-size: 14px; }
+  .category-tag { color: #AFB1BE; font-size: 10px; margin-top: 4px; }
+  .delete-text { color: #E3616C; font-size: 12px; padding: 8px 0 8px 14px; }
+  .expand-arrow { width: 22px; text-align: right; color: #AFB1BE; font-size: 14px; }
+  .child-list { padding: 2px 16px 10px 16px; background-color: #FAFAFE; }
+  .child-row { min-height: 44px; flex-direction: row; align-items: center; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #F3F3F7; }
+  .child-dot { width: 7px; height: 7px; border-radius: 4px; margin-right: 10px; }
+  .child-name { flex: 1; color: #55576B; font-size: 13px; }
+  .child-empty { padding: 14px 0; }
+  .child-empty-text { color: #AFB1BE; font-size: 11px; }
+  .note-card { padding: 15px 17px; margin-top: 14px; border-radius: 15px; background-color: #EEECFF; }
+  .note-text { color: #77758C; font-size: 11px; line-height: 19px; }
+</style>

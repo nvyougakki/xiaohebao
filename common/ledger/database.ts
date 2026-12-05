@@ -1,0 +1,648 @@
+import { DEFAULT_CATEGORY_TREE, currentDate, currentTime, pad2, shiftMonth } from './model'
+import type { Account, Category, LedgerRecord, RecordType, Transfer } from './model'
+
+let database: any = null
+let sqliteModule: any = null
+let initPromise: Promise<void> | null = null
+let databasePath = ''
+
+const ADJUST_CATEGORY = '账户调整'
+const ADJUST_ICON = '调'
+const ADJUST_COLOR = '#6C63FF'
+
+async function openDatabase(): Promise<void> {
+  const sqlite: any = await uni.loadUasm('uni_modules/uni-sqlite')
+  sqliteModule = sqlite
+  databasePath = 'fenli_ledger.db'
+  // #ifdef APP
+  databasePath = uni.convert2AbsFullPath(databasePath)
+  // #endif
+  database = new sqlite.DatabaseSync(databasePath)
+  database.exec(`
+    CREATE TABLE IF NOT EXISTS ledger_records (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      type TEXT NOT NULL,
+      amount INTEGER NOT NULL,
+      category TEXT NOT NULL,
+      icon TEXT NOT NULL,
+      color TEXT NOT NULL,
+      note TEXT NOT NULL DEFAULT '',
+      account TEXT NOT NULL DEFAULT '',
+      account_id INTEGER NOT NULL DEFAULT 0,
+      occurred_at TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_ledger_records_occurred_at ON ledger_records(occurred_at DESC);
+    CREATE TABLE IF NOT EXISTS ledger_categories (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      type TEXT NOT NULL,
+      icon TEXT NOT NULL,
+      color TEXT NOT NULL,
+      is_default INTEGER NOT NULL DEFAULT 0,
+      parent_id INTEGER NOT NULL DEFAULT 0,
+      UNIQUE(name, type)
+    );
+    CREATE TABLE IF NOT EXISTS ledger_accounts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL UNIQUE,
+      balance INTEGER NOT NULL DEFAULT 0,
+      icon TEXT NOT NULL DEFAULT '账',
+      color TEXT NOT NULL DEFAULT '#6C63FF',
+      is_default INTEGER NOT NULL DEFAULT 0,
+      parent_id INTEGER NOT NULL DEFAULT 0,
+      is_group INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS ledger_budgets (
+      month TEXT PRIMARY KEY,
+      amount INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS ledger_meta (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL DEFAULT ''
+    );
+    CREATE TABLE IF NOT EXISTS ledger_transfers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      amount INTEGER NOT NULL,
+      from_account_id INTEGER NOT NULL,
+      from_account TEXT NOT NULL,
+      to_account_id INTEGER NOT NULL,
+      to_account TEXT NOT NULL,
+      note TEXT NOT NULL DEFAULT '',
+      occurred_at TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+  `)
+  try {
+    database.exec('ALTER TABLE ledger_records ADD COLUMN account_id INTEGER NOT NULL DEFAULT 0')
+  } catch (error) {
+    // 字段已存在，忽略
+  }
+  try {
+    database.exec('ALTER TABLE ledger_categories ADD COLUMN parent_id INTEGER NOT NULL DEFAULT 0')
+  } catch (error) {
+    // 字段已存在，忽略
+  }
+  try {
+    database.exec('ALTER TABLE ledger_accounts ADD COLUMN parent_id INTEGER NOT NULL DEFAULT 0')
+  } catch (error) {
+    // 字段已存在，忽略
+  }
+  try {
+    database.exec('ALTER TABLE ledger_accounts ADD COLUMN is_group INTEGER NOT NULL DEFAULT 0')
+  } catch (error) {
+    // 字段已存在，忽略
+  }
+  seedDefaults()
+}
+
+function seedDefaults(): void {
+  seedCategoryTree()
+  seedAccounts()
+  seedAccountsOnce()
+}
+
+function ensureGroup(name: string, color: string): number {
+  const existing: any = database.prepare('SELECT id FROM ledger_accounts WHERE name = ?').get(name)
+  if (existing != null) {
+    const id = Number(existing['id'])
+    database.prepare('UPDATE ledger_accounts SET is_group = 1, parent_id = 0 WHERE id = ?').run(id)
+    return id
+  }
+  const result: any = database.prepare('INSERT INTO ledger_accounts (name, balance, icon, color, is_default, parent_id, is_group) VALUES (?, 0, ?, ?, 1, 0, 1)')
+    .run(name, name.substring(0, 1), color)
+  return Number(result['lastInsertRowid'])
+}
+
+function ensureAccount(name: string, color: string, parentId: number): number {
+  const existing: any = database.prepare('SELECT id FROM ledger_accounts WHERE name = ?').get(name)
+  if (existing != null) {
+    const id = Number(existing['id'])
+    if (parentId > 0) {
+      database.prepare('UPDATE ledger_accounts SET parent_id = ?, is_group = 0 WHERE id = ? AND parent_id = 0').run(parentId, id)
+    }
+    return id
+  }
+  const result: any = database.prepare('INSERT INTO ledger_accounts (name, balance, icon, color, is_default, parent_id, is_group) VALUES (?, 0, ?, ?, 1, ?, 0)')
+    .run(name, name.substring(0, 1), color, parentId)
+  return Number(result['lastInsertRowid'])
+}
+
+function groupId(name: string): number {
+  const row: any = database.prepare('SELECT id FROM ledger_accounts WHERE name = ? AND is_group = 1').get(name)
+  return row == null ? 0 : Number(row['id'])
+}
+
+function topUpAccounts(): void {
+  const net = groupId('网络账户')
+  if (net > 0) ensureAccount('云闪付', '#E8A33D', net)
+  const card = groupId('信用卡')
+  if (card > 0) ensureAccount('京东白条', '#E8613C', card)
+  const invest = ensureGroup('理财账户', '#F0A03C')
+  ensureAccount('余额宝', '#F0A03C', invest)
+  ensureAccount('基金', '#2FA57B', invest)
+  ensureAccount('股票', '#D9534F', invest)
+}
+
+function seedAccounts(): void {
+  const row: any = database.prepare('SELECT COUNT(*) AS total FROM ledger_accounts').get()
+  const total = row == null ? 0 : Number(row['total'])
+  if (total == 0) {
+    const net = ensureGroup('网络账户', '#3FAE5A')
+    ensureAccount('微信钱包', '#3FAE5A', net)
+    ensureAccount('支付宝', '#3D8AE5', net)
+    ensureAccount('现金', '#6C63FF', 0)
+    ensureAccount('银行卡', '#4FA8DE', 0)
+    const card = ensureGroup('信用卡', '#E0568C')
+    ensureAccount('蚂蚁花呗', '#E0568C', card)
+  } else {
+    // 旧版本只有一级账户，这里升级为两级结构
+    const groupRow: any = database.prepare('SELECT COUNT(*) AS total FROM ledger_accounts WHERE is_group = 1').get()
+    if (groupRow != null && Number(groupRow['total']) == 0) {
+      const net = ensureGroup('网络账户', '#3FAE5A')
+      ensureAccount('微信', '#3FAE5A', net)
+      ensureAccount('支付宝', '#3D8AE5', net)
+      const card = ensureGroup('信用卡', '#E0568C')
+      ensureAccount('蚂蚁花呗', '#E0568C', card)
+    }
+  }
+}
+
+// 只补一次默认账户，避免用户删掉后每次启动又被加回来
+function seedAccountsOnce(): void {
+  const meta: any = database.prepare("SELECT value FROM ledger_meta WHERE key = 'account_seed_v2'").get()
+  if (meta != null) return
+  topUpAccounts()
+  database.prepare("INSERT OR REPLACE INTO ledger_meta (key, value) VALUES ('account_seed_v2', '1')").run()
+}
+
+// 写入内置的两级分类，已存在的名称会被跳过，可反复调用
+function seedCategoryTree(): void {
+  const insertRoot = database.prepare('INSERT OR IGNORE INTO ledger_categories (name, type, icon, color, is_default, parent_id) VALUES (?, ?, ?, ?, 1, 0)')
+  const findId = database.prepare('SELECT id FROM ledger_categories WHERE name = ? AND type = ?')
+  const insertChild = database.prepare('INSERT OR IGNORE INTO ledger_categories (name, type, icon, color, is_default, parent_id) VALUES (?, ?, ?, ?, 1, ?)')
+  for (let i = 0; i < DEFAULT_CATEGORY_TREE.length; i++) {
+    const item = DEFAULT_CATEGORY_TREE[i]
+    insertRoot.run(item.name, item.type, item.icon, item.color)
+    const row: any = findId.get(item.name, item.type)
+    const parentId = row == null ? 0 : Number(row['id'])
+    for (let j = 0; j < item.children.length; j++) {
+      const child = item.children[j]
+      insertChild.run(child.name, child.type, child.icon, child.color, parentId)
+    }
+  }
+}
+
+export function initDatabase(): Promise<void> {
+  if (initPromise == null) {
+    initPromise = openDatabase().catch((error: any) => {
+      initPromise = null
+      throw error
+    })
+  }
+  return initPromise
+}
+
+export function getDatabasePath(): string {
+  return databasePath
+}
+
+export function getDatabaseDir(): string {
+  const path = databasePath
+  const index = path.lastIndexOf('/')
+  return index > 0 ? path.substring(0, index) : path
+}
+
+export function getDatabasesDir(): string {
+  return `${getDatabaseDir()}/databases`
+}
+
+export function getBackupDir(): string {
+  return `${getDatabaseDir()}/backups`
+}
+
+function getSwitchLogPath(): string {
+  return `${getDatabaseDir()}/db_switch_log.txt`
+}
+
+function fileStamp(): string {
+  const now = new Date()
+  return `${now.getFullYear()}${pad2(now.getMonth() + 1)}${pad2(now.getDate())}_${pad2(now.getHours())}${pad2(now.getMinutes())}${pad2(now.getSeconds())}`
+}
+
+function logLine(message: string): string {
+  const now = new Date()
+  return `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())} ${pad2(now.getHours())}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())} ${message}`
+}
+
+export function appendSwitchLog(message: string): void {
+  try {
+    uni.getFileSystemManager().appendFileSync(getSwitchLogPath(), `${logLine(message)}\n`, 'utf-8')
+  } catch (error) {
+    console.error('写入数据库日志失败', error)
+  }
+}
+
+export function readSwitchLog(): string[] {
+  const result: string[] = []
+  try {
+    const text = uni.getFileSystemManager().readFileSync(getSwitchLogPath(), 'utf-8') as string
+    const lines = text.split('\n')
+    for (let i = lines.length - 1; i >= 0; i--) {
+      if (lines[i].trim().length > 0) result.push(lines[i])
+    }
+  } catch (error) {
+    // 日志文件还不存在
+  }
+  return result
+}
+
+function validateDatabaseFile(path: string): boolean {
+  if (sqliteModule == null) return false
+  try {
+    const temp: any = new sqliteModule.DatabaseSync(path)
+    const rows = temp.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'ledger_records'").all() as Array<any>
+    temp.close()
+    return rows.length > 0
+  } catch (error) {
+    console.error('校验数据库文件失败', error)
+    return false
+  }
+}
+
+function closeDatabase(): void {
+  try {
+    if (database != null) database.close()
+  } catch (error) {
+    console.error('关闭数据库失败', error)
+  }
+  database = null
+  initPromise = null
+}
+
+// 备份当前数据库，再用指定文件替换，成功返回备份文件路径
+async function replaceActiveDatabase(sourcePath: string): Promise<string> {
+  await initDatabase()
+  const fs = uni.getFileSystemManager()
+  const activePath = databasePath
+  fs.mkdirSync(getBackupDir(), true)
+  const backupPath = `${getBackupDir()}/backup_${fileStamp()}.db`
+  fs.copyFileSync(activePath, backupPath)
+  closeDatabase()
+  try {
+    fs.copyFileSync(sourcePath, activePath)
+    if (!validateDatabaseFile(activePath)) {
+      throw new Error('数据库文件不兼容')
+    }
+  } catch (error) {
+    fs.copyFileSync(backupPath, activePath)
+    initPromise = null
+    await initDatabase()
+    throw error
+  }
+  initPromise = null
+  await initDatabase()
+  return backupPath
+}
+
+export async function importDatabaseFile(sourcePath: string, sourceName: string): Promise<string> {
+  await initDatabase()
+  const fs = uni.getFileSystemManager()
+  fs.mkdirSync(getDatabasesDir(), true)
+  const target = `${getDatabasesDir()}/imported_${fileStamp()}.db`
+  fs.copyFileSync(sourcePath, target)
+  if (!validateDatabaseFile(target)) {
+    try {
+      fs.unlinkSync(target)
+    } catch (error) {
+      // 忽略清理失败
+    }
+    throw new Error('选择的文件不是有效的记账数据库')
+  }
+  const backupPath = await replaceActiveDatabase(target)
+  appendSwitchLog(`导入数据库 ${sourceName} -> ${target}，原数据库已备份 ${backupPath}`)
+  return backupPath
+}
+
+export async function switchDatabaseFile(filePath: string): Promise<string> {
+  await initDatabase()
+  if (filePath == databasePath) return ''
+  if (!validateDatabaseFile(filePath)) {
+    throw new Error('该文件不是有效的记账数据库')
+  }
+  const backupPath = await replaceActiveDatabase(filePath)
+  appendSwitchLog(`切换数据库 -> ${filePath}，原数据库已备份 ${backupPath}`)
+  return backupPath
+}
+
+export function listDatabaseFiles(): string[] {
+  const result: string[] = []
+  try {
+    const names = uni.getFileSystemManager().readdirSync(getDatabasesDir())
+    if (names == null) return result
+    for (let i = 0; i < names.length; i++) {
+      const name = names[i] as string
+      if (name.toLowerCase().endsWith('.db')) result.push(`${getDatabasesDir()}/${name}`)
+    }
+  } catch (error) {
+    // 目录还不存在
+  }
+  result.sort((a: string, b: string): number => a < b ? 1 : (a > b ? -1 : 0))
+  return result
+}
+
+export async function importCommonCategories(): Promise<void> {
+  await initDatabase()
+  seedCategoryTree()
+}
+
+function toRecord(row: any): LedgerRecord {
+  return {
+    id: Number(row['id']),
+    type: row['type'] as RecordType,
+    amount: Number(row['amount']),
+    category: `${row['category']}`,
+    icon: `${row['icon']}`,
+    color: `${row['color']}`,
+    note: `${row['note'] ?? ''}`,
+    account: `${row['account'] ?? ''}`,
+    accountId: Number(row['account_id'] ?? 0),
+    occurredAt: `${row['occurred_at']}`,
+    createdAt: Number(row['created_at'])
+  }
+}
+
+function toAccount(row: any): Account {
+  return {
+    id: Number(row['id']),
+    name: `${row['name']}`,
+    balance: Number(row['balance']),
+    icon: `${row['icon']}`,
+    color: `${row['color']}`,
+    isDefault: Number(row['is_default']) == 1,
+    parentId: Number(row['parent_id'] ?? 0),
+    isGroup: Number(row['is_group'] ?? 0) == 1
+  }
+}
+
+function recordEffect(record: LedgerRecord): number {
+  return record.type == 'expense' ? -record.amount : record.amount
+}
+
+function changeBalance(accountId: number, accountName: string, delta: number): void {
+  if (delta == 0) return
+  if (accountId > 0) {
+    database.prepare('UPDATE ledger_accounts SET balance = balance + ? WHERE id = ?').run(delta, accountId)
+  } else if (accountName.length > 0) {
+    database.prepare('UPDATE ledger_accounts SET balance = balance + ? WHERE name = ?').run(delta, accountName)
+  }
+}
+
+function findRecordSync(id: number): LedgerRecord | null {
+  const row: any = database.prepare('SELECT * FROM ledger_records WHERE id = ?').get(id)
+  return row == null ? null : toRecord(row)
+}
+
+export async function getCategories(type: RecordType): Promise<Category[]> {
+  await initDatabase()
+  const rows = database.prepare('SELECT * FROM ledger_categories WHERE type = ? ORDER BY is_default DESC, id ASC').all(type) as Array<any>
+  return rows.map((row: any): Category => {
+    return {
+      id: Number(row['id']),
+      name: `${row['name']}`,
+      type: row['type'] as RecordType,
+      icon: `${row['icon']}`,
+      color: `${row['color']}`,
+      isDefault: Number(row['is_default']) == 1,
+      parentId: Number(row['parent_id'] ?? 0)
+    }
+  })
+}
+
+export async function addCategory(name: string, type: RecordType, color: string, parentId: number): Promise<void> {
+  await initDatabase()
+  const icon = name.substring(0, 1)
+  database.prepare('INSERT INTO ledger_categories (name, type, icon, color, is_default, parent_id) VALUES (?, ?, ?, ?, 0, ?)')
+    .run(name, type, icon, color, parentId)
+}
+
+export async function deleteCategory(id: number): Promise<void> {
+  await initDatabase()
+  database.prepare('DELETE FROM ledger_categories WHERE parent_id = ?').run(id)
+  database.prepare('DELETE FROM ledger_categories WHERE id = ?').run(id)
+}
+
+export async function getAccounts(): Promise<Account[]> {
+  await initDatabase()
+  const rows = database.prepare('SELECT * FROM ledger_accounts ORDER BY is_group DESC, is_default DESC, id ASC').all() as Array<any>
+  return rows.map((row: any): Account => toAccount(row))
+}
+
+// 记账、转账时可选的真实账户（不含一级分组账户）
+export async function getLeafAccounts(): Promise<Account[]> {
+  await initDatabase()
+  const rows = database.prepare('SELECT * FROM ledger_accounts WHERE is_group = 0 ORDER BY parent_id ASC, id ASC').all() as Array<any>
+  return rows.map((row: any): Account => toAccount(row))
+}
+
+export async function getAccount(id: number): Promise<Account | null> {
+  await initDatabase()
+  const row: any = database.prepare('SELECT * FROM ledger_accounts WHERE id = ?').get(id)
+  return row == null ? null : toAccount(row)
+}
+
+export async function getAccountRecords(accountId: number, accountName: string): Promise<LedgerRecord[]> {
+  await initDatabase()
+  const rows = database.prepare('SELECT * FROM ledger_records WHERE account_id = ? OR (account_id = 0 AND account = ?) ORDER BY occurred_at DESC, id DESC')
+    .all(accountId, accountName) as Array<any>
+  return rows.map((row: any): LedgerRecord => toRecord(row))
+}
+
+export async function addAccount(name: string, balance: number, color: string, parentId: number, isGroup: boolean): Promise<void> {
+  await initDatabase()
+  database.prepare('INSERT INTO ledger_accounts (name, balance, icon, color, is_default, parent_id, is_group) VALUES (?, ?, ?, ?, 0, ?, ?)')
+    .run(name, isGroup ? 0 : balance, name.substring(0, 1), color, parentId, isGroup ? 1 : 0)
+}
+
+export async function renameAccount(id: number, name: string): Promise<void> {
+  await initDatabase()
+  database.prepare('UPDATE ledger_accounts SET name = ? WHERE id = ?').run(name, id)
+  database.prepare('UPDATE ledger_records SET account = ? WHERE account_id = ?').run(name, id)
+}
+
+export async function deleteAccount(id: number): Promise<void> {
+  await initDatabase()
+  database.prepare('DELETE FROM ledger_accounts WHERE parent_id = ?').run(id)
+  database.prepare('DELETE FROM ledger_accounts WHERE id = ?').run(id)
+}
+
+export async function setAccountBalance(id: number, newBalance: number, recordChange: boolean): Promise<void> {
+  await initDatabase()
+  const row: any = database.prepare('SELECT * FROM ledger_accounts WHERE id = ?').get(id)
+  if (row == null) return
+  const account = toAccount(row)
+  const diff = newBalance - account.balance
+  database.exec('BEGIN')
+  try {
+    database.prepare('UPDATE ledger_accounts SET balance = ? WHERE id = ?').run(newBalance, id)
+    if (recordChange && diff != 0) {
+      const type: RecordType = diff > 0 ? 'income' : 'expense'
+      database.prepare(`INSERT INTO ledger_records
+        (type, amount, category, icon, color, note, account, account_id, occurred_at, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(type, Math.abs(diff), ADJUST_CATEGORY, ADJUST_ICON, ADJUST_COLOR, '余额调整', account.name, account.id,
+          `${currentDate()} ${currentTime()}`, Date.now())
+    }
+    database.exec('COMMIT')
+  } catch (error) {
+    database.exec('ROLLBACK')
+    throw error
+  }
+}
+
+export async function saveRecord(record: LedgerRecord): Promise<number> {
+  await initDatabase()
+  database.exec('BEGIN')
+  try {
+    if (record.id > 0) {
+      const old = findRecordSync(record.id)
+      if (old != null) {
+        changeBalance(old.accountId, old.account, -recordEffect(old))
+      }
+      database.prepare(`UPDATE ledger_records SET
+        type = ?, amount = ?, category = ?, icon = ?, color = ?, note = ?, account = ?, account_id = ?, occurred_at = ?
+        WHERE id = ?`)
+        .run(record.type, record.amount, record.category, record.icon, record.color, record.note, record.account, record.accountId, record.occurredAt, record.id)
+      changeBalance(record.accountId, record.account, recordEffect(record))
+      database.exec('COMMIT')
+      return record.id
+    }
+    const result: any = database.prepare(`INSERT INTO ledger_records
+      (type, amount, category, icon, color, note, account, account_id, occurred_at, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(record.type, record.amount, record.category, record.icon, record.color, record.note, record.account, record.accountId, record.occurredAt, Date.now())
+    changeBalance(record.accountId, record.account, recordEffect(record))
+    database.exec('COMMIT')
+    return Number(result['lastInsertRowid'])
+  } catch (error) {
+    database.exec('ROLLBACK')
+    throw error
+  }
+}
+
+export async function getRecord(id: number): Promise<LedgerRecord | null> {
+  await initDatabase()
+  return findRecordSync(id)
+}
+
+export async function deleteRecord(id: number): Promise<void> {
+  await initDatabase()
+  database.exec('BEGIN')
+  try {
+    const old = findRecordSync(id)
+    if (old != null) {
+      changeBalance(old.accountId, old.account, -recordEffect(old))
+    }
+    database.prepare('DELETE FROM ledger_records WHERE id = ?').run(id)
+    database.exec('COMMIT')
+  } catch (error) {
+    database.exec('ROLLBACK')
+    throw error
+  }
+}
+
+export async function getMonthRecords(month: string): Promise<LedgerRecord[]> {
+  await initDatabase()
+  const rows = database.prepare('SELECT * FROM ledger_records WHERE occurred_at >= ? AND occurred_at < ? ORDER BY occurred_at DESC, id DESC')
+    .all(`${month}-01 00:00`, `${shiftMonth(month, 1)}-01 00:00`) as Array<any>
+  return rows.map((row: any): LedgerRecord => toRecord(row))
+}
+
+export async function getYearRecords(year: number): Promise<LedgerRecord[]> {
+  await initDatabase()
+  const rows = database.prepare('SELECT * FROM ledger_records WHERE occurred_at >= ? AND occurred_at < ? ORDER BY occurred_at DESC, id DESC')
+    .all(`${year}-01-01 00:00`, `${year + 1}-01-01 00:00`) as Array<any>
+  return rows.map((row: any): LedgerRecord => toRecord(row))
+}
+
+export async function getAllRecords(): Promise<LedgerRecord[]> {
+  await initDatabase()
+  const rows = database.prepare('SELECT * FROM ledger_records ORDER BY occurred_at DESC, id DESC').all() as Array<any>
+  return rows.map((row: any): LedgerRecord => toRecord(row))
+}
+
+export async function getBudget(month: string): Promise<number> {
+  await initDatabase()
+  const row: any = database.prepare('SELECT amount FROM ledger_budgets WHERE month = ?').get(month)
+  return row == null ? 0 : Number(row['amount'])
+}
+
+export async function saveBudget(month: string, amount: number): Promise<void> {
+  await initDatabase()
+  database.prepare('INSERT OR REPLACE INTO ledger_budgets (month, amount) VALUES (?, ?)').run(month, amount)
+}
+
+export async function clearAllRecords(): Promise<void> {
+  await initDatabase()
+  database.exec('DELETE FROM ledger_records; DELETE FROM ledger_transfers; DELETE FROM ledger_budgets; UPDATE ledger_accounts SET balance = 0;')
+}
+
+function toTransfer(row: any): Transfer {
+  return {
+    id: Number(row['id']),
+    amount: Number(row['amount']),
+    fromAccountId: Number(row['from_account_id']),
+    fromAccount: `${row['from_account']}`,
+    toAccountId: Number(row['to_account_id']),
+    toAccount: `${row['to_account']}`,
+    note: `${row['note'] ?? ''}`,
+    occurredAt: `${row['occurred_at']}`,
+    createdAt: Number(row['created_at'])
+  }
+}
+
+export async function saveTransfer(transfer: Transfer): Promise<number> {
+  await initDatabase()
+  database.exec('BEGIN')
+  try {
+    const result: any = database.prepare(`INSERT INTO ledger_transfers
+      (amount, from_account_id, from_account, to_account_id, to_account, note, occurred_at, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(transfer.amount, transfer.fromAccountId, transfer.fromAccount, transfer.toAccountId, transfer.toAccount,
+        transfer.note, transfer.occurredAt, Date.now())
+    changeBalance(transfer.fromAccountId, transfer.fromAccount, -transfer.amount)
+    changeBalance(transfer.toAccountId, transfer.toAccount, transfer.amount)
+    database.exec('COMMIT')
+    return Number(result['lastInsertRowid'])
+  } catch (error) {
+    database.exec('ROLLBACK')
+    throw error
+  }
+}
+
+export async function getAccountTransfers(accountId: number, accountName: string): Promise<Transfer[]> {
+  await initDatabase()
+  const rows = database.prepare(`SELECT * FROM ledger_transfers
+    WHERE from_account_id = ? OR to_account_id = ? OR from_account = ? OR to_account = ?
+    ORDER BY occurred_at DESC, id DESC`)
+    .all(accountId, accountId, accountName, accountName) as Array<any>
+  return rows.map((row: any): Transfer => toTransfer(row))
+}
+
+export async function deleteTransfer(id: number): Promise<void> {
+  await initDatabase()
+  database.exec('BEGIN')
+  try {
+    const row: any = database.prepare('SELECT * FROM ledger_transfers WHERE id = ?').get(id)
+    if (row != null) {
+      const transfer = toTransfer(row)
+      changeBalance(transfer.fromAccountId, transfer.fromAccount, transfer.amount)
+      changeBalance(transfer.toAccountId, transfer.toAccount, -transfer.amount)
+      database.prepare('DELETE FROM ledger_transfers WHERE id = ?').run(id)
+    }
+    database.exec('COMMIT')
+  } catch (error) {
+    database.exec('ROLLBACK')
+    throw error
+  }
+}
