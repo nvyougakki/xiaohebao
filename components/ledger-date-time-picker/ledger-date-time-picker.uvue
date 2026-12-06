@@ -2,14 +2,14 @@
   <view class="dtp-root">
     <view class="dtp-trigger" :class="{ 'dtp-trigger-flat': noMargin, 'dtp-trigger-surface': variant == 'surface' }" hover-class="dtp-hover" @click="open">
       <text class="dtp-trigger-text">{{ triggerDisplay }}</text>
-      <text class="dtp-trigger-arrow" :class="{ 'dtp-arrow-hidden': !showArrow }">›</text>
+      <uni-icons type="right" class="dtp-trigger-arrow" :class="{ 'dtp-arrow-hidden': !showArrow }" />
     </view>
 
     <view v-if="visible" class="dtp-mask" @click="close"></view>
     <view v-if="visible" class="dtp-sheet">
       <view class="dtp-sheet-head">
         <text class="dtp-sheet-title">{{ title }}</text>
-        <text class="dtp-sheet-close" @click="close">×</text>
+        <uni-icons type="closeempty" class="dtp-sheet-close" @click="close" />
       </view>
 
       <view v-if="mode == 'datetime'" class="dtp-tabs">

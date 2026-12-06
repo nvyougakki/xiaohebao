@@ -1,6 +1,6 @@
 {
-    "id": "fenli-ledger",
-    "name": "fenli-ledger",
+    "id": "xiaohebao-ledger",
+    "name": "xiaohebao-ledger",
     "displayName": "小何包",
     "version": "1.0.0",
     "description": "基于 uni-app x 与 SQLite 的本地个人记账应用",

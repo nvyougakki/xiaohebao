@@ -28,7 +28,7 @@
             <text class="file-tag">{{ file == activePath ? '当前使用中' : '点击切换为当前账单' }}</text>
           </view>
           <text v-if="file != activePath" class="file-delete" @click.stop="removeFile(file)">删除</text>
-          <text v-else class="file-arrow">›</text>
+          <uni-icons v-else type="right" class="file-arrow" />
         </view>
         <view v-if="files.length == 0" class="empty-row"><text class="empty-text">还没有账单文件</text></view>
       </view>

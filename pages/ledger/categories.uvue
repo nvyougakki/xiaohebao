@@ -18,12 +18,12 @@
         <view class="parent-row">
           <text class="parent-label">所属层级</text>
           <picker :range="parentOptions" :value="parentIndex" @change="changeParent">
-            <view class="parent-value"><text class="parent-text">{{ parentOptions[parentIndex] }}</text><text class="parent-arrow">›</text></view>
+            <view class="parent-value"><text class="parent-text">{{ parentOptions[parentIndex] }}</text><uni-icons type="right" class="parent-arrow" /></view>
           </picker>
         </view>
         <view class="color-row">
           <text class="parent-label">标识颜色</text>
-          <view v-for="color in colors" :key="color" class="color-option" :class="{ selected: selectedColor == color }" :style="{ backgroundColor: color }" @click="selectedColor = color"><text v-if="selectedColor == color" class="color-check">✓</text></view>
+          <view v-for="color in colors" :key="color" class="color-option" :class="{ selected: selectedColor == color }" :style="{ backgroundColor: color }" @click="selectedColor = color"><uni-icons v-if="selectedColor == color" type="checkmarkempty" class="color-check" /></view>
         </view>
         <button class="add-button" hover-class="add-button-active" @click="createCategory"><text class="add-button-text">添加分类</text></button>
       </view>
@@ -46,7 +46,7 @@
                   <text class="category-name">{{ (item as Category).name }}</text>
                   <text class="category-tag">{{ childCount((item as Category).id) }} 个细分</text>
                 </view>
-                <text class="expand-arrow">{{ expandedId == (item as Category).id ? '⌃' : '⌄' }}</text>
+                <uni-icons :type="expandedId == (item as Category).id ? 'up' : 'down'" class="expand-arrow" />
               </view>
             </view>
             <view v-if="expandedId == (item as Category).id" class="child-list">
@@ -399,7 +399,7 @@
   .category-copy { flex: 1; margin-left: 11px; }
   .category-name { color: var(--text-color, #333333); font-size: 13px; }
   .category-tag { color: var(--active-color, #A0A0A0); font-size: 10px; margin-top: 3px; }
-  .expand-arrow { width: 20px; text-align: right; color: var(--active-color, #A0A0A0); font-size: 13px; }
+  .expand-arrow { width: 20px; height: 20px; line-height: 20px; text-align: center; color: var(--active-color, #A0A0A0); font-size: 13px; flex-shrink: 0; }
   .child-list { padding: 2px 14px 8px 14px; background-color: var(--active-background-color, #FAFAFE); }
   .child-row { min-height: 40px; flex-direction: row; align-items: center; padding-left: 38px; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: var(--border-color, rgba(0, 0, 0, .06)); background-color: var(--active-background-color, #FAFAFE); }
   .child-dot { width: 6px; height: 6px; border-radius: 3px; margin-right: 9px; }

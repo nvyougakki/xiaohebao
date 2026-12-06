@@ -2,9 +2,9 @@
   <scroll-view class="scroll" direction="vertical" :show-scrollbar="false">
   <view class="page">
     <view class="month-card">
-      <text class="month-arrow" @click="changeMonth(-1)">‹</text>
+      <uni-icons type="left" class="month-arrow" @click="changeMonth(-1)" />
       <text class="month-title">{{ monthText }}</text>
-      <text class="month-arrow" @click="changeMonth(1)">›</text>
+      <uni-icons type="right" class="month-arrow" @click="changeMonth(1)" />
     </view>
 
     <view class="overview-card">

@@ -2,7 +2,7 @@
   <view class="root">
     <view class="header">
       <view class="header-inner">
-        <view class="brand-mark"><text class="brand-mark-text">分</text></view>
+        <view class="brand-mark"><image class="brand-logo" src="/static/app-icon.png" mode="aspectFill" /></view>
         <view class="brand-copy">
           <text class="brand-name">小何包</text>
           <text class="brand-slogan">每一分，都有迹可循</text>
@@ -15,9 +15,9 @@
       <view class="body">
         <view class="summary-card">
           <view class="month-switcher">
-            <text class="month-arrow" @click="changeMonth(-1)">‹</text>
+            <uni-icons type="left" class="month-arrow" @click="changeMonth(-1)" />
             <text class="month-title">{{ monthText }}</text>
-            <text class="month-arrow" @click="changeMonth(1)">›</text>
+            <uni-icons type="right" class="month-arrow" @click="changeMonth(1)" />
           </view>
           <text class="expense-label">本月支出</text>
           <view class="expense-amount-row">
@@ -230,8 +230,8 @@
   .root { flex: 1; background-color: var(--background-color, #F6F7FB); }
   .header { padding: calc(var(--uni-safe-area-inset-top) + 10px) 16px 12px 16px; background-image: linear-gradient(to bottom right, var(--app-card-gradient-start, #625BF6), var(--app-card-gradient-end, #8A7BF0)); }
   .header-inner { flex-direction: row; align-items: center; }
-  .brand-mark { width: 34px; height: 34px; border-radius: 11px; background-color: var(--list-background-color, #FFFFFF); align-items: center; justify-content: center; }
-  .brand-mark-text { color: var(--app-primary-color, #6C63FF); font-size: 18px; font-weight: 700; }
+  .brand-mark { width: 34px; height: 34px; border-radius: 11px; overflow: hidden; align-items: center; justify-content: center; }
+  .brand-logo { width: 34px; height: 34px; border-radius: 11px; }
   .brand-copy { flex: 1; margin-left: 9px; }
   .brand-name { color: #FFFFFF; font-size: 17px; font-weight: 600; }
   .brand-slogan { color: #DCD9FF; font-size: 10px; margin-top: 1px; }

@@ -12,7 +12,7 @@
               <view v-if="item.kind == 'record'" class="swipe-action copy-action" @click="onCopy(item)"><text class="swipe-action-text">复制</text></view>
               <view class="swipe-action delete-action" :class="{ 'delete-action-wide': item.kind == 'transfer' }" @click="onDelete(item)"><text class="swipe-action-text">删除</text></view>
             </view>
-            <view class="record-row swipe-content" hover-class="record-row-active" :style="swipeStyle(item.key)" @click="onRowClick(item)"
+            <view class="record-row swipe-content" :style="swipeStyle(item.key)" @click="onRowClick(item)"
               @touchstart="onSwipeStart($event as TouchEvent, item.key)" @touchmove="onSwipeMove($event as TouchEvent, item.key)"
               @touchend="onSwipeEnd(item.key)" @touchcancel="onSwipeEnd(item.key)">
               <view class="record-icon" :style="{ backgroundColor: item.color + '18' }">
@@ -295,7 +295,6 @@
   .delete-action-wide { width: 144px; }
   .swipe-action-text { color: #FFFFFF; font-size: 13px; }
   .record-row { min-height: 54px; flex-direction: row; align-items: center; padding: 8px 12px; background-color: var(--list-background-color, #FFFFFF); }
-  .record-row-active { background-color: var(--app-primary-soft-color, #EFEEFF); }
   .record-icon { width: 34px; height: 34px; border-radius: 11px; align-items: center; justify-content: center; flex-shrink: 0; }
   .record-icon-text { font-size: 14px; font-weight: 600; }
   .record-main { flex: 1; margin-left: 10px; margin-right: 8px; overflow: hidden; }

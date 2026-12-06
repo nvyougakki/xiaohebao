@@ -195,11 +195,11 @@
   .scroll { flex: 1; background-color: var(--background-color, #F6F7FB); }
   .page { padding: 12px 14px 30px; }
   .summary-card { padding: 16px 18px; border-radius: 20px; background-image: linear-gradient(to bottom right, var(--app-card-gradient-start, #625BF6), var(--app-card-gradient-end, #8A7BF0)); }
-  .summary-label { color: var(--app-warning-soft-color, #FFF3E2); font-size: 11px; }
+  .summary-label { color: var(--app-card-label-color, #DCD9FF); font-size: 11px; }
   .summary-row { flex-direction: row; align-items: center; margin-top: 6px; }
   .summary-currency { color: #FFFFFF; font-size: 20px; font-weight: 500; margin-right: 6px; }
   .summary-value { color: #FFFFFF; font-size: 30px; font-weight: 600; }
-  .summary-caption { color: var(--app-warning-soft-color, #FFF3E2); font-size: 10px; margin-top: 8px; }
+  .summary-caption { color: var(--app-card-label-color, #DCD9FF); font-size: 10px; margin-top: 8px; }
   .list-header { flex-direction: row; align-items: center; justify-content: space-between; margin: 16px 3px 8px 3px; }
   .list-title { color: var(--text-color, #333333); font-size: 14px; font-weight: 600; }
   .list-caption { color: var(--active-color, #A0A0A0); font-size: 10px; }

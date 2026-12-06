@@ -27,7 +27,7 @@
 
       <view class="account-list">
         <view v-for="group in groupViews" :key="group.id" class="group-card">
-          <view class="group-row" hover-class="row-active" @click="toggleGroup(group.id)">
+          <view class="group-row" @click="toggleGroup(group.id)">
             <view class="account-icon" :style="{ backgroundColor: group.color + '18' }">
               <text class="account-icon-text" :style="{ color: group.color }">{{ group.icon }}</text>
             </view>
@@ -36,22 +36,22 @@
               <text class="account-tag">一级账户 · {{ group.count }} 个二级账户</text>
             </view>
             <text class="group-total">¥{{ group.total }}</text>
-            <text class="expand-arrow">{{ group.expanded ? '⌃' : '⌄' }}</text>
+            <uni-icons :type="group.expanded ? 'up' : 'down'" class="expand-arrow" />
           </view>
           <view v-if="group.expanded">
-            <view v-for="child in group.children" :key="child.id" class="child-row" hover-class="row-active" @click="openDetail(child.id)">
+            <view v-for="child in group.children" :key="child.id" class="child-row" @click="openDetail(child.id)">
               <view class="child-dot" :style="{ backgroundColor: child.color }"></view>
               <text class="child-name">{{ child.name }}</text>
               <text class="account-balance" :class="{ minus: child.balance < 0 }">¥{{ formatMoney(child.balance) }}</text>
-              <text class="account-arrow">›</text>
+              <uni-icons type="right" class="account-arrow" />
             </view>
             <view v-if="group.count == 0" class="child-empty"><text class="child-empty-text">还没有二级账户，点右上角「＋ 新增」添加</text></view>
-            <view class="group-footer"><text class="group-delete" @click="removeGroup(group.id, group.name)">删除这个一级账户</text></view>
+            <view v-if="group.count == 0" class="group-footer"><text class="group-delete" @click="removeGroup(group.id, group.name)">删除这个一级账户</text></view>
           </view>
         </view>
 
         <view v-if="topLevelLeaves.length > 0" class="leaf-card">
-          <view v-for="item in topLevelLeaves" :key="item.id" class="account-row" hover-class="row-active" @click="openDetail(item.id)">
+          <view v-for="item in topLevelLeaves" :key="item.id" class="account-row" @click="openDetail(item.id)">
             <view class="account-icon" :style="{ backgroundColor: item.color + '18' }">
               <text class="account-icon-text" :style="{ color: item.color }">{{ item.icon }}</text>
             </view>
@@ -61,7 +61,7 @@
             </view>
             <view class="account-right">
               <text class="account-balance" :class="{ minus: item.balance < 0 }">¥{{ formatMoney(item.balance) }}</text>
-              <text class="account-arrow">›</text>
+              <uni-icons type="right" class="account-arrow" />
             </view>
           </view>
         </view>
@@ -80,7 +80,7 @@
           <text class="reimburse-title">待报销</text>
           <text class="reimburse-desc">{{ pendingSummary }}</text>
         </view>
-        <text class="reimburse-arrow">›</text>
+        <uni-icons type="right" class="reimburse-arrow" />
       </view>
     </view>
   </scroll-view>
@@ -89,7 +89,7 @@
   <view v-if="showCreate" class="sheet">
     <view class="sheet-head">
       <text class="sheet-title">新增账户</text>
-      <text class="sheet-close" @click="closeCreate">×</text>
+      <uni-icons type="closeempty" class="sheet-close" @click="closeCreate" />
     </view>
     <text class="field-label">账户名称</text>
     <view class="field-box">
@@ -432,7 +432,7 @@
   .leaf-card { margin-bottom: 7px; border-radius: 14px; background-color: var(--list-background-color, #FFFFFF); overflow: hidden; }
   .group-row { min-height: 50px; flex-direction: row; align-items: center; padding: 8px 12px; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: var(--border-color, rgba(0, 0, 0, .06)); }
   .group-total { color: var(--app-primary-color, #6C63FF); font-size: 13px; font-weight: 600; }
-  .expand-arrow { width: 22px; text-align: right; color: var(--active-color, #A0A0A0); font-size: 14px; padding: 6px 0 6px 8px; }
+  .expand-arrow { width: 22px; height: 22px; line-height: 22px; text-align: center; color: var(--active-color, #A0A0A0); font-size: 14px; flex-shrink: 0; }
   .group-footer { align-items: center; padding: 8px 0 10px 0; }
   .group-delete { color: var(--app-danger-color, #EF6A75); font-size: 11px; padding: 4px 12px; }
   .child-row { min-height: 44px; flex-direction: row; align-items: center; padding: 7px 12px 7px 24px; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: var(--border-color, rgba(0, 0, 0, .06)); }
@@ -441,7 +441,6 @@
   .child-empty { padding: 8px 12px 10px 24px; }
   .child-empty-text { color: var(--active-color, #A0A0A0); font-size: 11px; }
   .account-row { min-height: 52px; flex-direction: row; align-items: center; padding: 8px 12px; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: var(--border-color, rgba(0, 0, 0, .06)); }
-  .row-active { background-color: var(--app-primary-soft-color, #EFEEFF); }
   .account-icon { width: 34px; height: 34px; border-radius: 11px; align-items: center; justify-content: center; }
   .account-icon-text { font-size: 14px; font-weight: 600; }
   .account-copy { flex: 1; margin-left: 9px; }

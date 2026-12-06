@@ -5,14 +5,14 @@
         <text class="acp-trigger-icon-text" :style="{ color: selectedAccount.color }">{{ selectedAccount.icon }}</text>
       </view>
       <text class="acp-trigger-text" :class="{ 'acp-trigger-placeholder': selectedAccount == null }">{{ prefix }}{{ triggerText }}</text>
-      <text class="acp-trigger-arrow">›</text>
+      <uni-icons type="right" class="acp-trigger-arrow" />
     </view>
 
     <view v-if="visible" class="acp-mask" @click="close"></view>
     <view v-if="visible" class="acp-sheet">
       <view class="acp-sheet-head">
         <text class="acp-sheet-title">{{ title }}</text>
-        <text class="acp-sheet-close" @click="close">×</text>
+        <uni-icons type="closeempty" class="acp-sheet-close" @click="close" />
       </view>
 
       <scroll-view class="acp-sheet-scroll" direction="vertical" :show-scrollbar="false">

@@ -10,9 +10,9 @@
     <view class="filter">
       <view class="top-row">
         <view class="time-row">
-          <text class="time-arrow" @click="step(-1)">‹</text>
+          <uni-icons type="left" class="time-arrow" @click="step(-1)" />
           <ledger-date-time-picker :value="pickerValue" :mode="unit == 'month' ? 'month' : 'year'" :no-margin="true" variant="surface" :show-arrow="false" :title="unit == 'month' ? '选择月份' : '选择年份'" @change="onPickValue" />
-          <text class="time-arrow" @click="step(1)">›</text>
+          <uni-icons type="right" class="time-arrow" @click="step(1)" />
         </view>
         <view class="unit-switch">
           <view class="unit-item" :class="{ active: unit == 'month' }" @click="setUnit('month')"><text class="unit-text" :class="{ active: unit == 'month' }">按月</text></view>
@@ -84,7 +84,7 @@
           <view class="detail-search">
             <text class="detail-search-icon">⌕</text>
             <input v-model="keyword" class="detail-search-input" type="text" placeholder="搜索备注/分类" placeholder-class="detail-search-placeholder" />
-            <text v-if="keyword.length > 0" class="detail-search-clear" @click="keyword = ''">×</text>
+            <uni-icons v-if="keyword.length > 0" type="clear" class="detail-search-clear" @click="keyword = ''" />
           </view>
         </view>
 
@@ -395,7 +395,7 @@
   .unit-item.active { background-color: var(--list-background-color, #FFFFFF); }
   .unit-text { color: var(--active-color, #A0A0A0); font-size: 10px; }
   .unit-text.active { color: var(--app-primary-color, #6C63FF); font-weight: 600; }
-  .type-tabs { flex-direction: row; padding: 3px; margin-top: 6px; border-radius: 11px; background-color: var(--active-background-color, #F4F4F9); }
+  .type-tabs { flex-direction: row; padding: 3px; margin-top: 6px; border-radius: 11px; background-color: var(--app-primary-soft-color, #EFEEFF); }
   .type-tab { flex: 1; height: 28px; border-radius: 8px; align-items: center; justify-content: center; }
   .type-tab.active { background-color: var(--list-background-color, #FFFFFF); }
   .type-text { color: var(--active-color, #A0A0A0); font-size: 12px; }

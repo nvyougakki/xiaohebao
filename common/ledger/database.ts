@@ -37,6 +37,7 @@ async function loadSqliteModule(): Promise<any> {
 }
 
 const DB_FILE_NAME = 'xiaohebao.db'
+// 兼容旧版安装包遗留的数据库文件名，禁止删除，否则老用户数据无法迁移
 const LEGACY_DB_FILE_NAME = 'fenli_ledger.db'
 
 // 把 uni 虚拟路径（unifile://usr/ 等）转为 Android 真实绝对路径

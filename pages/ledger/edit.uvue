@@ -84,7 +84,7 @@
     <view v-if="showCategoryEditor" class="category-sheet">
       <view class="category-sheet-head">
         <text class="category-sheet-title">{{ categoryLevel == 0 ? '新增一级分类' : '新增二级分类' }}</text>
-        <text class="category-sheet-close" @click="closeCategoryEditor">×</text>
+        <uni-icons type="closeempty" class="category-sheet-close" @click="closeCategoryEditor" />
       </view>
       <text v-if="categoryLevel == 1" class="category-parent">所属一级：{{ categoryParentName }}</text>
       <input v-model="categoryName" class="category-name-input" type="text" placeholder="分类名称，最多 6 个字" placeholder-class="category-name-placeholder" :maxlength="6" />
@@ -600,7 +600,7 @@
   .note-label { width: 38px; color: var(--active-color, #A0A0A0); font-size: 12px; }
   .note-input { flex: 1; height: 32px; color: var(--text-color, #333333); font-size: 13px; }
   .note-placeholder { color: var(--active-color, #A0A0A0); }
-  .chips-scroll { width: 100%; height: 32px; flex-direction: row; align-items: center; }
+  .chips-scroll { width: 100%; height: 32px; margin-bottom: 8px; flex-direction: row; align-items: center; }
   .chips-row { height: 32px; flex-direction: row; flex-wrap: nowrap; align-items: center; padding: 0 14px; box-sizing: border-box; }
   .chip { height: 28px; min-height: 28px; flex-direction: row; align-items: center; justify-content: center; padding: 0 11px; margin-right: 7px; border-radius: 14px; background-color: var(--active-background-color, #F4F4F9); flex-shrink: 0; }
   .chip-end { margin-left: auto; margin-right: 0; }

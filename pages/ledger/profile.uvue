@@ -10,7 +10,7 @@
   <view class="page">
     <view class="profile-card">
       <view class="brand-row">
-        <view class="brand-mark"><text class="brand-mark-text">分</text></view>
+        <view class="brand-mark"><image class="brand-logo" src="/static/app-icon.png" mode="aspectFill" /></view>
         <view class="brand-copy"><text class="brand-name">小何包</text><text class="brand-slogan">简单记录，清楚生活</text></view>
       </view>
       <view class="privacy-pill"><view class="privacy-dot"></view><text class="privacy-text">所有数据仅保存在本机</text></view>
@@ -23,27 +23,27 @@
 
     <text class="group-title">账务管理</text>
     <view class="menu-card">
-      <view class="menu-row" hover-class="menu-active" @click="openBudget">
-        <view class="menu-icon purple"><text class="menu-icon-text">预</text></view><view class="menu-copy"><text class="menu-title">月度预算</text><text class="menu-desc">规划支出，实时掌握剩余额度</text></view><text class="menu-arrow">›</text>
+      <view class="menu-row" @click="openBudget">
+        <view class="menu-icon purple"><text class="menu-icon-text">预</text></view><view class="menu-copy"><text class="menu-title">月度预算</text><text class="menu-desc">规划支出，实时掌握剩余额度</text></view><uni-icons type="right" class="menu-arrow" />
       </view>
-      <view class="menu-row" hover-class="menu-active" @click="openCategories">
-        <view class="menu-icon orange"><text class="menu-icon-text orange-text">类</text></view><view class="menu-copy"><text class="menu-title">分类管理</text><text class="menu-desc">添加属于你的收支分类</text></view><text class="menu-arrow">›</text>
+      <view class="menu-row" @click="openCategories">
+        <view class="menu-icon orange"><text class="menu-icon-text orange-text">类</text></view><view class="menu-copy"><text class="menu-title">分类管理</text><text class="menu-desc">添加属于你的收支分类</text></view><uni-icons type="right" class="menu-arrow" />
       </view>
-      <view class="menu-row menu-row-last" hover-class="menu-active" @click="openReimbursement">
-        <view class="menu-icon amber"><text class="menu-icon-text amber-text">销</text></view><view class="menu-copy"><text class="menu-title">待报销管理</text><text class="menu-desc">统一查看待报销账单，选择收款账户确认报销</text></view><text class="menu-arrow">›</text>
+      <view class="menu-row menu-row-last" @click="openReimbursement">
+        <view class="menu-icon amber"><text class="menu-icon-text amber-text">销</text></view><view class="menu-copy"><text class="menu-title">待报销管理</text><text class="menu-desc">统一查看待报销账单，选择收款账户确认报销</text></view><uni-icons type="right" class="menu-arrow" />
       </view>
     </view>
 
     <text class="group-title">数据与安全</text>
     <view class="menu-card">
-      <view class="menu-row" hover-class="menu-active" @click="openDatabase">
-        <view class="menu-icon blue"><text class="menu-icon-text blue-text">切</text></view><view class="menu-copy"><text class="menu-title">账单切换</text><text class="menu-desc">列出全部账单文件，可导入、切换或删除</text></view><text class="menu-arrow">›</text>
+      <view class="menu-row" @click="openDatabase">
+        <view class="menu-icon blue"><text class="menu-icon-text blue-text">切</text></view><view class="menu-copy"><text class="menu-title">账单切换</text><text class="menu-desc">列出全部账单文件，可导入、切换或删除</text></view><uni-icons type="right" class="menu-arrow" />
       </view>
-      <view class="menu-row" hover-class="menu-active" @click="confirmExport">
-        <view class="menu-icon green"><text class="menu-icon-text green-text">导</text></view><view class="menu-copy"><text class="menu-title">导出账单</text><text class="menu-desc">复制账单文件到手机 Download/小何包 目录</text></view><text class="menu-arrow">›</text>
+      <view class="menu-row" @click="confirmExport">
+        <view class="menu-icon green"><text class="menu-icon-text green-text">导</text></view><view class="menu-copy"><text class="menu-title">导出账单</text><text class="menu-desc">复制账单文件到手机 Download/小何包 目录</text></view><uni-icons type="right" class="menu-arrow" />
       </view>
-      <view class="menu-row menu-row-last" hover-class="menu-active" @click="clearData">
-        <view class="menu-icon red"><text class="menu-icon-text red-text">清</text></view><view class="menu-copy"><text class="menu-title danger">清空账单</text><text class="menu-desc">删除全部账单和预算，账户余额归零</text></view><text class="menu-arrow">›</text>
+      <view class="menu-row menu-row-last" @click="clearData">
+        <view class="menu-icon red"><text class="menu-icon-text red-text">清</text></view><view class="menu-copy"><text class="menu-title danger">清空账单</text><text class="menu-desc">删除全部账单和预算，账户余额归零</text></view><uni-icons type="right" class="menu-arrow" />
       </view>
     </view>
 
@@ -239,8 +239,8 @@
   .page { padding: 12px 14px 30px; }
   .profile-card { padding: 18px; border-radius: 20px; background-image: linear-gradient(to bottom right, var(--app-card-gradient-start, #625BF6), var(--app-card-gradient-end, #8A7BF0)); }
   .brand-row { flex-direction: row; align-items: center; }
-  .brand-mark { width: 46px; height: 46px; border-radius: 15px; align-items: center; justify-content: center; background-color: var(--list-background-color, #FFFFFF); }
-  .brand-mark-text { color: var(--app-primary-color, #6C63FF); font-size: 23px; font-weight: 700; }
+  .brand-mark { width: 46px; height: 46px; border-radius: 15px; overflow: hidden; align-items: center; justify-content: center; }
+  .brand-logo { width: 46px; height: 46px; border-radius: 15px; }
   .brand-copy { margin-left: 11px; }
   .brand-name { color: #FFFFFF; font-size: 19px; font-weight: 600; }
   .brand-slogan { color: #DCD9FF; font-size: 11px; margin-top: 4px; }
@@ -255,7 +255,6 @@
   .menu-card { padding: 0 14px; border-radius: 16px; background-color: var(--list-background-color, #FFFFFF); }
   .menu-row { min-height: 60px; flex-direction: row; align-items: center; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: var(--border-color, rgba(0, 0, 0, .06)); }
   .menu-row-last { border-bottom-width: 0; }
-  .menu-active { background-color: var(--app-primary-soft-color, #EFEEFF); }
   .menu-icon { width: 36px; height: 36px; border-radius: 12px; align-items: center; justify-content: center; }
   .menu-icon.purple { background-color: var(--app-primary-soft-color, #EFEEFF); }
   .menu-icon.blue { background-color: var(--app-info-soft-color, #E8F1FD); }
@@ -276,8 +275,8 @@
   .menu-arrow { color: var(--active-color, #A0A0A0); font-size: 22px; margin-left: 8px; }
   .local-card { padding: 16px; margin-top: 16px; border-radius: 16px; background-color: var(--app-primary-soft-color, #EFEEFF); }
   .local-title { color: var(--app-primary-color, #6C63FF); font-size: 14px; font-weight: 600; }
-  .local-text { color: var(--active-color, #A0A0A0); font-size: 11px; line-height: 19px; margin-top: 6px; }
+  .local-text { color: var(--text-color, #333333); font-size: 11px; line-height: 19px; margin-top: 6px; }
   .local-points { flex-direction: row; margin-top: 11px; }
-  .local-point { padding: 4px 7px; margin-right: 7px; border-radius: 7px; background-color: #FFFFFF90; color: var(--app-primary-color, #6C63FF); font-size: 9px; }
+  .local-point { padding: 4px 7px; margin-right: 7px; border-radius: 7px; background-color: var(--active-background-color, #FFFFFF90); color: var(--text-color, #333333); font-size: 9px; }
   .version { text-align: center; color: var(--active-color, #A0A0A0); font-size: 10px; margin-top: 20px; }
 </style>
