@@ -124,6 +124,32 @@
   const groupIndex = ref(0)
   const expandedIds = ref<number[]>([])
   const expandInitialized = ref(false)
+  const EXPAND_CACHE_KEY = 'account_group_expanded'
+
+  // 缓存展开的一级账户 id，'v1:' 前缀用于区分「全部折叠」和「无缓存」
+  function saveExpanded(): void {
+    try {
+      uni.setStorageSync(EXPAND_CACHE_KEY, `v1:${expandedIds.value.join(',')}`)
+    } catch (error) {
+      console.error('保存折叠状态失败', error)
+    }
+  }
+
+  function readExpandedCache(): number[] | null {
+    try {
+      const cached = uni.getStorageSync(EXPAND_CACHE_KEY)
+      const text = cached == null ? '' : `${cached}`
+      if (!text.startsWith('v1:')) return null
+      const ids: number[] = []
+      const parts = text.substring(3).split(',')
+      for (let i = 0; i < parts.length; i++) {
+        if (parts[i].length > 0) ids.push(Number(parts[i]))
+      }
+      return ids
+    } catch (error) {
+      return null
+    }
+  }
 
   type GroupView = {
     id: number
@@ -204,6 +230,7 @@
     } else {
       expandedIds.value = expandedIds.value.concat([groupId])
     }
+    saveExpanded()
   }
 
   async function loadData(): Promise<void> {
@@ -211,11 +238,17 @@
       await initDatabase()
       accounts.value = await getAccounts()
       if (!expandInitialized.value) {
-        const ids: number[] = []
-        for (let i = 0; i < accounts.value.length; i++) {
-          if (accounts.value[i].isGroup) ids.push(accounts.value[i].id)
+        const cached = readExpandedCache()
+        if (cached != null) {
+          expandedIds.value = cached
+        } else {
+          // 首次使用默认全部展开
+          const ids: number[] = []
+          for (let i = 0; i < accounts.value.length; i++) {
+            if (accounts.value[i].isGroup) ids.push(accounts.value[i].id)
+          }
+          expandedIds.value = ids
         }
-        expandedIds.value = ids
         expandInitialized.value = true
       }
       const records = await getAllRecords()
@@ -324,54 +357,71 @@
     uni.navigateTo({ url: `/pages/ledger/account-detail?id=${id}` })
   }
 
+  let lastBackTime = 0
+
+  onBackPress((options: OnBackPressOptions): boolean | null => {
+    if (options.from == 'backbutton') {
+      const now = Date.now()
+      if (now - lastBackTime < 2000) {
+        lastBackTime = 0
+        uni.exit({})
+        return true
+      }
+      lastBackTime = now
+      uni.showToast({ title: '再按一次退出应用', icon: 'none', duration: 1500 })
+      return true
+    }
+    return null
+  })
+
   onPageShow(() => loadData())
 </script>
 
 <style>
   page { background-color: #F6F7FB; }
-  .nav-header { padding: calc(var(--uni-safe-area-inset-top) + 6px) 16px 6px 16px; background-color: #F6F7FB; }
-  .nav-row { height: 44px; flex-direction: row; align-items: center; }
-  .nav-placeholder { width: 76px; height: 36px; }
-  .nav-title { flex: 1; color: #303143; font-size: 17px; font-weight: 600; text-align: center; }
-  .nav-add { width: 76px; height: 36px; border-radius: 18px; background-color: #EAE8FF; align-items: center; justify-content: center; }
+  .nav-header { padding: calc(var(--uni-safe-area-inset-top) + 4px) 14px 4px 14px; background-color: #F6F7FB; }
+  .nav-row { height: 40px; flex-direction: row; align-items: center; }
+  .nav-placeholder { width: 74px; height: 34px; }
+  .nav-title { flex: 1; color: #303143; font-size: 16px; font-weight: 600; text-align: center; }
+  .nav-add { width: 74px; height: 34px; border-radius: 17px; background-color: #EAE8FF; align-items: center; justify-content: center; }
   .nav-add-active { background-color: #DEDAFF; }
-  .nav-add-text { color: #625BF6; font-size: 14px; font-weight: 600; }
+  .nav-add-text { color: #625BF6; font-size: 13px; font-weight: 600; }
   .scroll { flex: 1; background-color: #F6F7FB; }
-  .page { padding: 16px 16px 35px 16px; }
-  .total-card { padding: 22px; border-radius: 22px; background-image: linear-gradient(to bottom right, #625BF6, #8A7BF0); }
-  .total-label { color: #E4E1FF; font-size: 12px; }
-  .total-value { color: #FFFFFF; font-size: 36px; font-weight: 600; margin-top: 8px; }
-  .total-meta { flex-direction: row; justify-content: space-between; margin-top: 12px; }
-  .total-meta-text { color: #E7E5FF; font-size: 11px; }
-  .list-header { flex-direction: row; align-items: center; justify-content: space-between; margin: 24px 2px 10px 2px; }
-  .list-title { color: #303143; font-size: 16px; font-weight: 600; }
-  .account-list { border-radius: 20px; }
-  .group-card { margin-bottom: 8px; border-radius: 16px; background-color: #FFFFFF; overflow: hidden; }
-  .leaf-card { margin-bottom: 8px; border-radius: 16px; background-color: #FFFFFF; overflow: hidden; }
-  .group-row { min-height: 56px; flex-direction: row; align-items: center; padding: 10px 14px; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #F0F0F6; }
-  .group-total { color: #625BF6; font-size: 14px; font-weight: 600; }
-  .expand-arrow { width: 24px; text-align: right; color: #8F91A2; font-size: 15px; padding: 8px 0 8px 10px; }
-  .group-footer { align-items: center; padding: 10px 0 12px 0; }
+  .page { padding: 12px 14px 30px 14px; }
+  .total-card { padding: 18px; border-radius: 18px; background-image: linear-gradient(to bottom right, #625BF6, #8A7BF0); }
+  .total-label { color: #E4E1FF; font-size: 11px; }
+  .total-value { color: #FFFFFF; font-size: 32px; font-weight: 600; margin-top: 6px; }
+  .total-meta { flex-direction: row; justify-content: space-between; margin-top: 10px; }
+  .total-meta-text { color: #E7E5FF; font-size: 10px; }
+  .list-header { flex-direction: row; align-items: center; justify-content: space-between; margin: 18px 2px 8px 2px; }
+  .list-title { color: #303143; font-size: 15px; font-weight: 600; }
+  .account-list { border-radius: 16px; }
+  .group-card { margin-bottom: 7px; border-radius: 14px; background-color: #FFFFFF; overflow: hidden; }
+  .leaf-card { margin-bottom: 7px; border-radius: 14px; background-color: #FFFFFF; overflow: hidden; }
+  .group-row { min-height: 50px; flex-direction: row; align-items: center; padding: 8px 12px; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #F0F0F6; }
+  .group-total { color: #625BF6; font-size: 13px; font-weight: 600; }
+  .expand-arrow { width: 22px; text-align: right; color: #8F91A2; font-size: 14px; padding: 6px 0 6px 8px; }
+  .group-footer { align-items: center; padding: 8px 0 10px 0; }
   .group-delete { color: #E3616C; font-size: 11px; padding: 4px 12px; }
-  .child-row { min-height: 50px; flex-direction: row; align-items: center; padding: 8px 14px 8px 26px; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #F5F5F9; }
-  .child-dot { width: 7px; height: 7px; border-radius: 4px; margin-right: 8px; }
+  .child-row { min-height: 44px; flex-direction: row; align-items: center; padding: 7px 12px 7px 24px; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #F5F5F9; }
+  .child-dot { width: 6px; height: 6px; border-radius: 3px; margin-right: 7px; }
   .child-name { flex: 1; color: #40414F; font-size: 13px; }
-  .child-empty { padding: 10px 14px 12px 26px; }
+  .child-empty { padding: 8px 12px 10px 24px; }
   .child-empty-text { color: #AFB1BE; font-size: 11px; }
-  .account-row { min-height: 58px; flex-direction: row; align-items: center; padding: 10px 14px; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #F3F3F7; }
+  .account-row { min-height: 52px; flex-direction: row; align-items: center; padding: 8px 12px; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #F3F3F7; }
   .row-active { background-color: #F8F7FF; }
-  .account-icon { width: 38px; height: 38px; border-radius: 12px; align-items: center; justify-content: center; }
-  .account-icon-text { font-size: 15px; font-weight: 600; }
-  .account-copy { flex: 1; margin-left: 10px; }
-  .account-name { color: #37384A; font-size: 14px; font-weight: 500; }
-  .account-tag { color: #AFB1BE; font-size: 10px; margin-top: 3px; }
+  .account-icon { width: 34px; height: 34px; border-radius: 11px; align-items: center; justify-content: center; }
+  .account-icon-text { font-size: 14px; font-weight: 600; }
+  .account-copy { flex: 1; margin-left: 9px; }
+  .account-name { color: #37384A; font-size: 13px; font-weight: 500; }
+  .account-tag { color: #AFB1BE; font-size: 10px; margin-top: 2px; }
   .account-right { flex-direction: row; align-items: center; }
-  .account-balance { color: #292A38; font-size: 14px; font-weight: 600; }
+  .account-balance { color: #292A38; font-size: 13px; font-weight: 600; }
   .account-balance.minus { color: #E3616C; }
-  .account-arrow { color: #B7B9C4; font-size: 20px; margin-left: 5px; }
-  .account-empty { padding: 30px 0; align-items: center; }
+  .account-arrow { color: #B7B9C4; font-size: 18px; margin-left: 4px; }
+  .account-empty { padding: 26px 0; align-items: center; }
   .account-empty-text { color: #A0A2B0; font-size: 12px; }
-  .tip-card { padding: 16px 17px; margin-top: 14px; border-radius: 16px; background-color: #EEECFF; }
+  .tip-card { padding: 14px 15px; margin-top: 12px; border-radius: 14px; background-color: #EEECFF; }
   .tip-title { color: #625BD0; font-size: 12px; font-weight: 600; }
   .tip-text { color: #77758C; font-size: 11px; line-height: 19px; margin-top: 6px; }
   .mask { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: #00000055; }

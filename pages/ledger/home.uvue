@@ -81,9 +81,7 @@
           <text class="recent-more" @click="openRecords">查看全部 ›</text>
         </view>
 
-        <view v-if="recentRecords.length > 0" class="record-card">
-          <ledger-record v-for="item in recentRecords" :key="item.id" :record="item" @click="openRecord" />
-        </view>
+        <ledger-record-list v-if="recentRecords.length > 0" :records="recentRecords" :show-total="false" @recordclick="openRecord" @recorddelete="removeRecord" @copyadd="copyRecord" />
         <view v-else class="empty-card">
           <view class="empty-symbol"><text class="empty-symbol-text">记</text></view>
           <text class="empty-title">{{ isLoading ? '正在读取账单' : '还没有账单记录' }}</text>
@@ -98,7 +96,7 @@
 </template>
 
 <script setup lang="ts">
-  import { getBudget, getMonthRecords, initDatabase } from '@/common/ledger/database'
+  import { deleteRecord, getBudget, getMonthRecords, initDatabase } from '@/common/ledger/database'
   import { currentDate, currentMonth, formatMoney, monthTitle, shiftMonth, summarize } from '@/common/ledger/model'
   import type { LedgerRecord } from '@/common/ledger/model'
 
@@ -171,6 +169,30 @@
     uni.navigateTo({ url: `/pages/ledger/edit?id=${id}` })
   }
 
+  function removeRecord(id: number): void {
+    uni.showModal({
+      title: '删除账单',
+      content: '删除后无法恢复，确定删除这条记录吗？',
+      confirmColor: '#EF6A75',
+      confirmText: '删除',
+      success: async (result) => {
+        if (!result.confirm) return
+        try {
+          await deleteRecord(id)
+          uni.showToast({ title: '已删除', icon: 'success' })
+          await loadData()
+        } catch (error) {
+          console.error('删除账单失败', error)
+          uni.showToast({ title: '删除失败，请重试', icon: 'none' })
+        }
+      }
+    })
+  }
+
+  function copyRecord(id: number): void {
+    uni.navigateTo({ url: `/pages/ledger/edit?copyId=${id}` })
+  }
+
   function openRecords(): void {
     uni.switchTab({ url: '/pages/ledger/stats' })
   }
@@ -202,64 +224,63 @@
 <style>
   page { background-color: #F6F7FB; }
   .root { flex: 1; background-color: #F6F7FB; }
-  .header { padding: calc(var(--uni-safe-area-inset-top) + 12px) 20px 14px 20px; background-image: linear-gradient(to bottom right, #625BF6, #8170E8); }
+  .header { padding: calc(var(--uni-safe-area-inset-top) + 10px) 16px 12px 16px; background-image: linear-gradient(to bottom right, #625BF6, #8170E8); }
   .header-inner { flex-direction: row; align-items: center; }
-  .brand-mark { width: 38px; height: 38px; border-radius: 12px; background-color: #FFFFFF; align-items: center; justify-content: center; }
-  .brand-mark-text { color: #625BF6; font-size: 20px; font-weight: 700; }
-  .brand-copy { flex: 1; margin-left: 10px; }
-  .brand-name { color: #FFFFFF; font-size: 18px; font-weight: 600; }
-  .brand-slogan { color: #DCD9FF; font-size: 10px; margin-top: 2px; }
-  .local-badge { padding: 5px 9px; border-radius: 20px; background-color: #FFFFFF20; }
+  .brand-mark { width: 34px; height: 34px; border-radius: 11px; background-color: #FFFFFF; align-items: center; justify-content: center; }
+  .brand-mark-text { color: #625BF6; font-size: 18px; font-weight: 700; }
+  .brand-copy { flex: 1; margin-left: 9px; }
+  .brand-name { color: #FFFFFF; font-size: 17px; font-weight: 600; }
+  .brand-slogan { color: #DCD9FF; font-size: 10px; margin-top: 1px; }
+  .local-badge { padding: 4px 8px; border-radius: 20px; background-color: #FFFFFF20; }
   .local-badge-text { color: #FFFFFF; font-size: 10px; }
   .scroll { flex: 1; }
-  .body { padding: 14px 16px 120px 16px; }
-  .summary-card { padding: 16px 18px 18px 18px; border-radius: 22px; background-image: linear-gradient(to bottom right, #625BF6, #8A7BF0); }
+  .body { padding: 12px 14px 110px 14px; }
+  .summary-card { padding: 14px 16px 16px 16px; border-radius: 18px; background-image: linear-gradient(to bottom right, #625BF6, #8A7BF0); }
   .month-switcher { flex-direction: row; align-items: center; justify-content: center; }
-  .month-arrow { width: 44px; color: #E7E4FF; text-align: center; font-size: 28px; line-height: 28px; }
-  .month-title { color: #FFFFFF; font-size: 14px; min-width: 110px; text-align: center; }
-  .expense-label { color: #DCD9FF; font-size: 12px; text-align: center; margin-top: 14px; }
-  .expense-amount-row { flex-direction: row; justify-content: center; align-items: center; margin-top: 4px; }
-  .currency { color: #FFFFFF; font-size: 22px; margin-right: 4px; }
-  .expense-amount { color: #FFFFFF; font-size: 38px; line-height: 46px; font-weight: 600; }
-  .summary-row { flex-direction: row; margin-top: 18px; padding: 13px 0; border-radius: 15px; background-color: #FFFFFF14; }
+  .month-arrow { width: 40px; color: #E7E4FF; text-align: center; font-size: 24px; line-height: 24px; }
+  .month-title { color: #FFFFFF; font-size: 13px; min-width: 100px; text-align: center; }
+  .expense-label { color: #DCD9FF; font-size: 11px; text-align: center; margin-top: 10px; }
+  .expense-amount-row { flex-direction: row; justify-content: center; align-items: center; margin-top: 3px; }
+  .currency { color: #FFFFFF; font-size: 20px; margin-right: 4px; }
+  .expense-amount { color: #FFFFFF; font-size: 34px; line-height: 40px; font-weight: 600; }
+  .summary-row { flex-direction: row; margin-top: 14px; padding: 10px 0; border-radius: 13px; background-color: #FFFFFF14; }
   .summary-item { flex: 1; align-items: center; }
   .summary-label { color: #DCD9FF; font-size: 10px; }
-  .summary-value { color: #FFFFFF; font-size: 13px; font-weight: 500; margin-top: 5px; }
+  .summary-value { color: #FFFFFF; font-size: 12px; font-weight: 500; margin-top: 3px; }
   .summary-value.income { color: #D7FFE9; }
-  .summary-divider { width: 1px; height: 26px; background-color: #FFFFFF24; align-self: center; }
-  .budget-card { padding: 18px; margin-top: 13px; background-color: #FFFFFF; border-radius: 20px; }
+  .summary-divider { width: 1px; height: 24px; background-color: #FFFFFF24; align-self: center; }
+  .budget-card { padding: 14px; margin-top: 10px; background-color: #FFFFFF; border-radius: 16px; }
   .card-active { opacity: 0.75; }
   .section-heading { flex-direction: row; justify-content: space-between; align-items: flex-start; }
-  .section-title { color: #272839; font-size: 15px; font-weight: 600; }
-  .section-caption { color: #9A9CAC; font-size: 11px; margin-top: 4px; }
-  .section-action { color: #6C63FF; font-size: 12px; padding-top: 4px; }
-  .budget-values { flex-direction: row; align-items: center; justify-content: space-between; margin-top: 18px; }
-  .budget-remaining { color: #292A3A; font-size: 24px; font-weight: 600; }
-  .budget-total { color: #9295A5; font-size: 12px; }
-  .progress-track { height: 7px; border-radius: 4px; background-color: #EEEEF5; margin-top: 12px; overflow: hidden; }
-  .progress-value { height: 7px; border-radius: 4px; background-color: #6C63FF; }
+  .section-title { color: #272839; font-size: 14px; font-weight: 600; }
+  .section-caption { color: #9A9CAC; font-size: 10px; margin-top: 3px; }
+  .section-action { color: #6C63FF; font-size: 11px; padding-top: 3px; }
+  .budget-values { flex-direction: row; align-items: center; justify-content: space-between; margin-top: 14px; }
+  .budget-remaining { color: #292A3A; font-size: 21px; font-weight: 600; }
+  .budget-total { color: #9295A5; font-size: 11px; }
+  .progress-track { height: 6px; border-radius: 4px; background-color: #EEEEF5; margin-top: 10px; overflow: hidden; }
+  .progress-value { height: 6px; border-radius: 4px; background-color: #6C63FF; }
   .progress-value.over { background-color: #EF6A75; }
-  .budget-tip { color: #9295A5; font-size: 11px; margin-top: 9px; }
+  .budget-tip { color: #9295A5; font-size: 10px; margin-top: 7px; }
   .budget-tip.over { color: #EF6A75; }
-  .budget-empty { padding: 18px 0 4px 0; }
-  .budget-empty-text { color: #777A8D; font-size: 13px; }
-  .insight-row { flex-direction: row; margin-top: 12px; }
-  .insight-card { flex: 1; padding: 15px 17px; border-radius: 18px; background-color: #FFFFFF; }
-  .insight-card-right { margin-left: 12px; }
-  .insight-value { color: #34354A; font-size: 21px; font-weight: 600; }
-  .insight-label { color: #9295A5; font-size: 11px; margin-top: 5px; }
-  .recent-header { flex-direction: row; align-items: center; justify-content: space-between; margin: 22px 2px 11px 2px; }
-  .recent-title { color: #272839; font-size: 17px; font-weight: 600; }
-  .recent-more { color: #777A8D; font-size: 12px; padding: 5px 0 5px 10px; }
-  .record-card { border-radius: 20px; overflow: hidden; background-color: #FFFFFF; }
-  .empty-card { padding: 34px 20px; align-items: center; background-color: #FFFFFF; border-radius: 20px; }
-  .empty-symbol { width: 56px; height: 56px; border-radius: 19px; background-color: #EFEEFF; align-items: center; justify-content: center; }
-  .empty-symbol-text { color: #6C63FF; font-size: 22px; font-weight: 600; }
-  .empty-title { color: #44465A; font-size: 15px; margin-top: 14px; }
-  .empty-desc { color: #A0A2B0; font-size: 12px; margin-top: 7px; }
-  .empty-button { width: 108px; height: 36px; line-height: 36px; padding: 0; margin-top: 18px; border-radius: 18px; background-color: #6C63FF; }
-  .empty-button-text { color: #FFFFFF; font-size: 13px; line-height: 36px; }
-  .add-button { position: absolute; right: 20px; bottom: calc(20px + var(--uni-safe-area-inset-bottom)); width: 58px; height: 58px; line-height: 58px; padding: 0; border-radius: 20px; background-color: #6C63FF; box-shadow: 0 8px 20px #6C63FF45; }
+  .budget-empty { padding: 12px 0 2px 0; }
+  .budget-empty-text { color: #777A8D; font-size: 12px; }
+  .insight-row { flex-direction: row; margin-top: 10px; }
+  .insight-card { flex: 1; padding: 12px 14px; border-radius: 15px; background-color: #FFFFFF; }
+  .insight-card-right { margin-left: 10px; }
+  .insight-value { color: #34354A; font-size: 19px; font-weight: 600; }
+  .insight-label { color: #9295A5; font-size: 10px; margin-top: 3px; }
+  .recent-header { flex-direction: row; align-items: center; justify-content: space-between; margin: 18px 2px 8px 2px; }
+  .recent-title { color: #272839; font-size: 16px; font-weight: 600; }
+  .recent-more { color: #777A8D; font-size: 11px; padding: 4px 0 4px 10px; }
+  .empty-card { padding: 28px 18px; align-items: center; background-color: #FFFFFF; border-radius: 16px; }
+  .empty-symbol { width: 50px; height: 50px; border-radius: 17px; background-color: #EFEEFF; align-items: center; justify-content: center; }
+  .empty-symbol-text { color: #6C63FF; font-size: 20px; font-weight: 600; }
+  .empty-title { color: #44465A; font-size: 14px; margin-top: 12px; }
+  .empty-desc { color: #A0A2B0; font-size: 11px; margin-top: 6px; }
+  .empty-button { width: 100px; height: 34px; line-height: 34px; padding: 0; margin-top: 14px; border-radius: 17px; background-color: #6C63FF; }
+  .empty-button-text { color: #FFFFFF; font-size: 12px; line-height: 34px; }
+  .add-button { position: absolute; right: 18px; bottom: calc(18px + var(--uni-safe-area-inset-bottom)); width: 54px; height: 54px; line-height: 54px; padding: 0; border-radius: 18px; background-color: #6C63FF; box-shadow: 0 8px 20px #6C63FF45; }
   .add-button-active { background-color: #584FD8; }
-  .add-button-text { color: #FFFFFF; font-size: 30px; line-height: 58px; font-weight: 300; }
+  .add-button-text { color: #FFFFFF; font-size: 28px; line-height: 54px; font-weight: 300; }
 </style>

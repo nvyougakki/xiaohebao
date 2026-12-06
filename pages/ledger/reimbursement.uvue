@@ -1,0 +1,239 @@
+<template>
+  <scroll-view class="scroll" direction="vertical" :show-scrollbar="false">
+    <view class="page">
+      <view class="summary-card">
+        <text class="summary-label">待报销总额</text>
+        <view class="summary-row">
+          <text class="summary-currency">¥</text>
+          <text class="summary-value">{{ totalText }}</text>
+        </view>
+        <text class="summary-caption">{{ records.length }} 笔待报销 · 报销前不计入支出统计</text>
+      </view>
+
+      <view class="list-header">
+        <text class="list-title">待报销账单</text>
+        <text class="list-caption">选择收款账户后确认报销</text>
+      </view>
+
+      <view v-if="records.length > 0" class="list-card">
+        <view v-for="item in records" :key="item.id" class="pending-item">
+          <view class="pending-head">
+            <view class="pending-icon" :style="{ backgroundColor: item.color + '18' }">
+              <text class="pending-icon-text" :style="{ color: item.color }">{{ item.icon }}</text>
+            </view>
+            <view class="pending-main">
+              <text class="pending-title">{{ item.category }}</text>
+              <text class="pending-sub">{{ subtitleOf(item) }}</text>
+            </view>
+            <view class="pending-side">
+              <text class="pending-amount">-¥{{ formatMoney(item.amount) }}</text>
+              <text class="pending-time">{{ item.occurredAt.substring(0, 10) }}</text>
+            </view>
+          </view>
+          <view class="pending-actions">
+            <picker :range="accountNames" :value="accountIndexOf(item.id)" @change="changeAccount($event, item.id)">
+              <view class="account-chip">
+                <text class="account-chip-text">收款：{{ accountLabelOf(item.id) }}</text>
+                <text class="account-chip-arrow">›</text>
+              </view>
+            </picker>
+            <view class="confirm-button" hover-class="confirm-button-active" @click="confirmOne(item)">
+              <text class="confirm-button-text">确认已报销</text>
+            </view>
+            <text class="delete-link" @click="removeOne(item)">删除</text>
+          </view>
+        </view>
+      </view>
+      <view v-else class="empty-card">
+        <text class="empty-title">暂无待报销账单</text>
+        <text class="empty-desc">记账时点选「待报销」，账单会汇总到这里</text>
+      </view>
+
+      <view class="note-card">
+        <text class="note-text">待报销账单在记账时已经扣减了付款账户余额，但不计入支出统计。确认报销时会按你选择的收款账户生成一笔「报销入账」，同样不计入收支统计。</text>
+      </view>
+    </view>
+  </scroll-view>
+</template>
+
+<script setup lang="ts">
+  import { getLeafAccounts, getPendingReimburses, initDatabase, markReimbursed, deleteRecord } from '@/common/ledger/database'
+  import { formatMoney } from '@/common/ledger/model'
+  import type { Account, LedgerRecord } from '@/common/ledger/model'
+
+  type PickItem = { id: number, index: number }
+
+  const records = ref<LedgerRecord[]>([])
+  const accounts = ref<Account[]>([])
+  const picks = ref<PickItem[]>([])
+
+  const accountNames = computed((): string[] => {
+    const result: string[] = []
+    for (let i = 0; i < accounts.value.length; i++) result.push(accounts.value[i].name)
+    return result
+  })
+  const totalText = computed((): string => {
+    let total = 0
+    for (let i = 0; i < records.value.length; i++) total += records.value[i].amount
+    return formatMoney(total)
+  })
+
+  function subtitleOf(item: LedgerRecord): string {
+    const parts: string[] = []
+    if (item.note.length > 0) parts.push(item.note)
+    if (item.account.length > 0) parts.push(`付款：${item.account}`)
+    return parts.join(' · ')
+  }
+
+  function pickIndexOf(id: number): number {
+    for (let i = 0; i < picks.value.length; i++) {
+      if (picks.value[i].id == id) return i
+    }
+    return -1
+  }
+
+  function defaultAccountIndex(): number {
+    for (let i = 0; i < accounts.value.length; i++) {
+      if (accounts.value[i].isDefault) return i
+    }
+    return 0
+  }
+
+  function accountIndexOf(id: number): number {
+    const index = pickIndexOf(id)
+    return index < 0 ? defaultAccountIndex() : picks.value[index].index
+  }
+
+  function accountLabelOf(id: number): string {
+    const list = accountNames.value
+    if (list.length == 0) return '暂无账户'
+    const index = accountIndexOf(id)
+    return list[index < list.length ? index : 0]
+  }
+
+  function changeAccount(event: UniPickerChangeEvent, id: number): void {
+    const value = Number(event.detail.value)
+    const next: PickItem[] = []
+    let replaced = false
+    for (let i = 0; i < picks.value.length; i++) {
+      const item = picks.value[i]
+      if (item.id == id) {
+        const updated: PickItem = { id: item.id, index: value }
+        next.push(updated)
+        replaced = true
+      } else {
+        next.push(item)
+      }
+    }
+    if (!replaced) {
+      const added: PickItem = { id: id, index: value }
+      next.push(added)
+    }
+    picks.value = next
+  }
+
+  async function loadData(): Promise<void> {
+    try {
+      await initDatabase()
+      records.value = await getPendingReimburses()
+      accounts.value = await getLeafAccounts()
+      const next: PickItem[] = []
+      for (let i = 0; i < records.value.length; i++) {
+        const id = records.value[i].id
+        const index = pickIndexOf(id)
+        next.push({ id: id, index: index < 0 ? defaultAccountIndex() : picks.value[index].index })
+      }
+      picks.value = next
+    } catch (error) {
+      console.error('读取待报销账单失败', error)
+      uni.showToast({ title: '数据读取失败', icon: 'none' })
+    }
+  }
+
+  function confirmOne(item: LedgerRecord): void {
+    const list = accounts.value
+    if (list.length == 0) {
+      uni.showToast({ title: '请先添加账户', icon: 'none' })
+      return
+    }
+    const index = accountIndexOf(item.id)
+    const account = list[index < list.length ? index : 0]
+    uni.showModal({
+      title: '确认已报销',
+      content: `确认「${item.category} ¥${formatMoney(item.amount)}」已报销，收款账户为「${account.name}」？`,
+      confirmText: '确认',
+      success: async (result) => {
+        if (!result.confirm) return
+        try {
+          await markReimbursed(item.id, account.id, account.name)
+          uni.showToast({ title: '已标记为已报销', icon: 'success' })
+          await loadData()
+        } catch (error) {
+          console.error('标记已报销失败', error)
+          uni.showToast({ title: '操作失败，请重试', icon: 'none' })
+        }
+      }
+    })
+  }
+
+  function removeOne(item: LedgerRecord): void {
+    uni.showModal({
+      title: '删除账单',
+      content: '删除后无法恢复，付款账户的余额会一并还原，确定删除吗？',
+      confirmColor: '#EF6A75',
+      confirmText: '删除',
+      success: async (result) => {
+        if (!result.confirm) return
+        try {
+          await deleteRecord(item.id)
+          uni.showToast({ title: '已删除', icon: 'success' })
+          await loadData()
+        } catch (error) {
+          console.error('删除账单失败', error)
+          uni.showToast({ title: '删除失败，请重试', icon: 'none' })
+        }
+      }
+    })
+  }
+
+  onPageShow(() => loadData())
+</script>
+
+<style>
+  page { background-color: #F6F7FB; }
+  .scroll { flex: 1; background-color: #F6F7FB; }
+  .page { padding: 12px 14px 30px; }
+  .summary-card { padding: 16px 18px; border-radius: 20px; background-image: linear-gradient(to bottom right, #F0A24A, #E88A6A); }
+  .summary-label { color: #FFF2E2; font-size: 11px; }
+  .summary-row { flex-direction: row; align-items: center; margin-top: 6px; }
+  .summary-currency { color: #FFFFFF; font-size: 20px; font-weight: 500; margin-right: 6px; }
+  .summary-value { color: #FFFFFF; font-size: 30px; font-weight: 600; }
+  .summary-caption { color: #FFEFE0; font-size: 10px; margin-top: 8px; }
+  .list-header { flex-direction: row; align-items: center; justify-content: space-between; margin: 16px 3px 8px 3px; }
+  .list-title { color: #303143; font-size: 14px; font-weight: 600; }
+  .list-caption { color: #A0A2B0; font-size: 10px; }
+  .list-card { padding: 0 14px; border-radius: 16px; background-color: #FFFFFF; }
+  .pending-item { padding: 12px 0; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #F3F3F7; }
+  .pending-head { flex-direction: row; align-items: center; }
+  .pending-icon { width: 34px; height: 34px; border-radius: 11px; align-items: center; justify-content: center; flex-shrink: 0; }
+  .pending-icon-text { font-size: 14px; font-weight: 600; }
+  .pending-main { flex: 1; margin-left: 10px; margin-right: 8px; overflow: hidden; }
+  .pending-title { color: #242536; font-size: 14px; font-weight: 500; }
+  .pending-sub { color: #9295A5; font-size: 11px; margin-top: 3px; }
+  .pending-side { align-items: flex-end; }
+  .pending-amount { color: #292A38; font-size: 15px; font-weight: 600; }
+  .pending-time { color: #AFB1BE; font-size: 10px; margin-top: 3px; }
+  .pending-actions { flex-direction: row; align-items: center; margin-top: 10px; }
+  .account-chip { flex-direction: row; align-items: center; padding: 6px 10px; border-radius: 12px; background-color: #F4F4F9; }
+  .account-chip-text { color: #55576B; font-size: 12px; }
+  .account-chip-arrow { color: #A6A8B6; font-size: 14px; margin-left: 4px; }
+  .confirm-button { margin-left: 8px; padding: 7px 12px; border-radius: 12px; background-color: #625BD0; }
+  .confirm-button-active { background-color: #4F48B8; }
+  .confirm-button-text { color: #FFFFFF; font-size: 12px; font-weight: 600; }
+  .delete-link { color: #E3616C; font-size: 12px; padding: 6px 4px 6px 10px; }
+  .empty-card { padding: 28px 18px; border-radius: 16px; background-color: #FFFFFF; align-items: center; }
+  .empty-title { color: #3D3E50; font-size: 14px; font-weight: 600; }
+  .empty-desc { color: #A0A2B0; font-size: 11px; margin-top: 6px; }
+  .note-card { margin-top: 14px; padding: 12px 14px; border-radius: 14px; background-color: #FFFFFF; }
+  .note-text { color: #9295A5; font-size: 11px; line-height: 17px; }
+</style>

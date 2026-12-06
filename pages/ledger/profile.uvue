@@ -19,18 +19,21 @@
       <view class="menu-row" hover-class="menu-active" @click="openBudget">
         <view class="menu-icon purple"><text class="menu-icon-text">预</text></view><view class="menu-copy"><text class="menu-title">月度预算</text><text class="menu-desc">规划支出，实时掌握剩余额度</text></view><text class="menu-arrow">›</text>
       </view>
-      <view class="menu-row menu-row-last" hover-class="menu-active" @click="openCategories">
+      <view class="menu-row" hover-class="menu-active" @click="openCategories">
         <view class="menu-icon orange"><text class="menu-icon-text orange-text">类</text></view><view class="menu-copy"><text class="menu-title">分类管理</text><text class="menu-desc">添加属于你的收支分类</text></view><text class="menu-arrow">›</text>
+      </view>
+      <view class="menu-row menu-row-last" hover-class="menu-active" @click="openReimbursement">
+        <view class="menu-icon amber"><text class="menu-icon-text amber-text">销</text></view><view class="menu-copy"><text class="menu-title">待报销管理</text><text class="menu-desc">统一查看待报销账单，选择收款账户确认报销</text></view><text class="menu-arrow">›</text>
       </view>
     </view>
 
     <text class="group-title">数据与安全</text>
     <view class="menu-card">
       <view class="menu-row" hover-class="menu-active" @click="openDatabase">
-        <view class="menu-icon blue"><text class="menu-icon-text blue-text">库</text></view><view class="menu-copy"><text class="menu-title">数据库管理</text><text class="menu-desc">导入/切换 SQLite 文件，自动备份并记录日志</text></view><text class="menu-arrow">›</text>
+        <view class="menu-icon blue"><text class="menu-icon-text blue-text">切</text></view><view class="menu-copy"><text class="menu-title">账单切换</text><text class="menu-desc">列出全部账单文件，可导入、切换或删除</text></view><text class="menu-arrow">›</text>
       </view>
-      <view class="menu-row" hover-class="menu-active" @click="exportData">
-        <view class="menu-icon green"><text class="menu-icon-text green-text">导</text></view><view class="menu-copy"><text class="menu-title">导出数据库</text><text class="menu-desc">复制 SQLite 文件到手机 Download/小何包 目录</text></view><text class="menu-arrow">›</text>
+      <view class="menu-row" hover-class="menu-active" @click="confirmExport">
+        <view class="menu-icon green"><text class="menu-icon-text green-text">导</text></view><view class="menu-copy"><text class="menu-title">导出账单</text><text class="menu-desc">复制账单文件到手机 Download/小何包 目录</text></view><text class="menu-arrow">›</text>
       </view>
       <view class="menu-row menu-row-last" hover-class="menu-active" @click="clearData">
         <view class="menu-icon red"><text class="menu-icon-text red-text">清</text></view><view class="menu-copy"><text class="menu-title danger">清空账单</text><text class="menu-desc">删除全部账单和预算，账户余额归零</text></view><text class="menu-arrow">›</text>
@@ -86,10 +89,26 @@
     uni.navigateTo({ url: '/pages/ledger/categories' })
   }
 
+  function openReimbursement(): void {
+    uni.navigateTo({ url: '/pages/ledger/reimbursement' })
+  }
+
   function timeStamp(): string {
     const now = new Date()
     const text = `${now.getFullYear()}${pad2(now.getMonth() + 1)}${pad2(now.getDate())}_${pad2(now.getHours())}${pad2(now.getMinutes())}${pad2(now.getSeconds())}`
     return text
+  }
+
+  function confirmExport(): void {
+    uni.showModal({
+      title: '导出账单',
+      content: '将把当前账单文件复制到手机 Download/小何包 目录，确定要导出吗？',
+      confirmText: '导出',
+      success: async (result) => {
+        if (!result.confirm) return
+        await exportData()
+      }
+    })
   }
 
   async function exportData(): Promise<void> {
@@ -179,52 +198,71 @@
     })
   }
 
+  let lastBackTime = 0
+
+  onBackPress((options: OnBackPressOptions): boolean | null => {
+    if (options.from == 'backbutton') {
+      const now = Date.now()
+      if (now - lastBackTime < 2000) {
+        lastBackTime = 0
+        uni.exit({})
+        return true
+      }
+      lastBackTime = now
+      uni.showToast({ title: '再按一次退出应用', icon: 'none', duration: 1500 })
+      return true
+    }
+    return null
+  })
+
   onPageShow(() => loadData())
 </script>
 
 <style>
   page { background-color: #F6F7FB; }
   .scroll { flex: 1; background-color: #F6F7FB; }
-  .page { padding: 16px 16px 35px; }
-  .profile-card { padding: 22px; border-radius: 24px; background-image: linear-gradient(to bottom right, #625BF6, #8170E8); }
+  .page { padding: 12px 14px 30px; }
+  .profile-card { padding: 18px; border-radius: 20px; background-image: linear-gradient(to bottom right, #625BF6, #8170E8); }
   .brand-row { flex-direction: row; align-items: center; }
-  .brand-mark { width: 52px; height: 52px; border-radius: 17px; align-items: center; justify-content: center; background-color: #FFFFFF; }
-  .brand-mark-text { color: #625BF6; font-size: 26px; font-weight: 700; }
-  .brand-copy { margin-left: 13px; }
-  .brand-name { color: #FFFFFF; font-size: 21px; font-weight: 600; }
-  .brand-slogan { color: #DCD9FF; font-size: 12px; margin-top: 5px; }
-  .privacy-pill { align-self: flex-start; flex-direction: row; align-items: center; padding: 7px 11px; margin-top: 20px; border-radius: 14px; background-color: #FFFFFF18; }
-  .privacy-dot { width: 6px; height: 6px; border-radius: 3px; background-color: #B9F5D7; margin-right: 7px; }
-  .privacy-text { color: #EEECFF; font-size: 11px; }
-  .profile-stats { flex-direction: row; margin-top: 24px; }
+  .brand-mark { width: 46px; height: 46px; border-radius: 15px; align-items: center; justify-content: center; background-color: #FFFFFF; }
+  .brand-mark-text { color: #625BF6; font-size: 23px; font-weight: 700; }
+  .brand-copy { margin-left: 11px; }
+  .brand-name { color: #FFFFFF; font-size: 19px; font-weight: 600; }
+  .brand-slogan { color: #DCD9FF; font-size: 11px; margin-top: 4px; }
+  .privacy-pill { align-self: flex-start; flex-direction: row; align-items: center; padding: 6px 10px; margin-top: 14px; border-radius: 13px; background-color: #FFFFFF18; }
+  .privacy-dot { width: 6px; height: 6px; border-radius: 3px; background-color: #B9F5D7; margin-right: 6px; }
+  .privacy-text { color: #EEECFF; font-size: 10px; }
+  .profile-stats { flex-direction: row; margin-top: 18px; }
   .profile-stat { flex: 1; align-items: center; }
-  .profile-stat-value { color: #FFFFFF; font-size: 17px; font-weight: 600; }
-  .profile-stat-label { color: #DCD9FF; font-size: 10px; margin-top: 6px; }
-  .group-title { color: #777A8D; font-size: 12px; margin: 23px 5px 10px; }
-  .menu-card { padding: 0 16px; border-radius: 20px; background-color: #FFFFFF; }
-  .menu-row { min-height: 74px; flex-direction: row; align-items: center; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #F1F1F6; }
+  .profile-stat-value { color: #FFFFFF; font-size: 16px; font-weight: 600; }
+  .profile-stat-label { color: #DCD9FF; font-size: 10px; margin-top: 4px; }
+  .group-title { color: #777A8D; font-size: 11px; margin: 18px 5px 8px; }
+  .menu-card { padding: 0 14px; border-radius: 16px; background-color: #FFFFFF; }
+  .menu-row { min-height: 60px; flex-direction: row; align-items: center; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #F1F1F6; }
   .menu-row-last { border-bottom-width: 0; }
   .menu-active { background-color: #F8F7FF; }
-  .menu-icon { width: 40px; height: 40px; border-radius: 13px; align-items: center; justify-content: center; }
+  .menu-icon { width: 36px; height: 36px; border-radius: 12px; align-items: center; justify-content: center; }
   .menu-icon.purple { background-color: #EEECFF; }
   .menu-icon.blue { background-color: #E8F1FD; }
   .menu-icon.orange { background-color: #FFF0E6; }
+  .menu-icon.amber { background-color: #FFF6E3; }
   .menu-icon.green { background-color: #E4F6EF; }
   .menu-icon.red { background-color: #FDECEE; }
-  .menu-icon-text { color: #625BD0; font-size: 15px; font-weight: 600; }
+  .menu-icon-text { color: #625BD0; font-size: 14px; font-weight: 600; }
   .orange-text { color: #D78346; }
+  .amber-text { color: #C9922B; }
   .blue-text { color: #3D80D6; }
   .green-text { color: #379575; }
   .red-text { color: #DF6670; }
-  .menu-copy { flex: 1; margin-left: 12px; }
-  .menu-title { color: #37384A; font-size: 14px; font-weight: 500; }
+  .menu-copy { flex: 1; margin-left: 10px; }
+  .menu-title { color: #37384A; font-size: 13px; font-weight: 500; }
   .menu-title.danger { color: #D95964; }
-  .menu-desc { color: #A0A2B0; font-size: 10px; margin-top: 5px; }
-  .menu-arrow { color: #B7B9C4; font-size: 24px; margin-left: 8px; }
-  .local-card { padding: 20px; margin-top: 22px; border-radius: 20px; background-color: #EEECFF; }
-  .local-title { color: #514ABD; font-size: 15px; font-weight: 600; }
-  .local-text { color: #747289; font-size: 12px; line-height: 20px; margin-top: 8px; }
-  .local-points { flex-direction: row; margin-top: 13px; }
-  .local-point { padding: 5px 8px; margin-right: 8px; border-radius: 8px; background-color: #FFFFFF90; color: #6C65B4; font-size: 9px; }
-  .version { text-align: center; color: #B1B3BE; font-size: 10px; margin-top: 25px; }
+  .menu-desc { color: #A0A2B0; font-size: 10px; margin-top: 3px; }
+  .menu-arrow { color: #B7B9C4; font-size: 22px; margin-left: 8px; }
+  .local-card { padding: 16px; margin-top: 16px; border-radius: 16px; background-color: #EEECFF; }
+  .local-title { color: #514ABD; font-size: 14px; font-weight: 600; }
+  .local-text { color: #747289; font-size: 11px; line-height: 19px; margin-top: 6px; }
+  .local-points { flex-direction: row; margin-top: 11px; }
+  .local-point { padding: 4px 7px; margin-right: 7px; border-radius: 7px; background-color: #FFFFFF90; color: #6C65B4; font-size: 9px; }
+  .version { text-align: center; color: #B1B3BE; font-size: 10px; margin-top: 20px; }
 </style>

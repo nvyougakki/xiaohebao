@@ -54,7 +54,13 @@
     {
       "path": "pages/ledger/database",
       "style": {
-        "navigationBarTitleText": "数据库管理"
+        "navigationBarTitleText": "账单切换"
+      }
+    },
+    {
+      "path": "pages/ledger/reimbursement",
+      "style": {
+        "navigationBarTitleText": "待报销管理"
       }
     }
   ],

@@ -8,16 +8,16 @@
       </view>
       <view class="card">
         <view class="card-head">
-          <text class="card-title">当前数据库</text>
+          <text class="card-title">当前账单</text>
           <text class="card-badge">使用中</text>
         </view>
         <text class="path-text">{{ activePath }}</text>
-        <button class="primary-button" hover-class="primary-button-active" @click="chooseImport"><text class="primary-button-text">导入 SQLite 文件</text></button>
-        <text class="hint">导入前会自动备份当前数据库，校验通过后才替换；校验失败会回滚到原数据库。</text>
+        <button class="primary-button" hover-class="primary-button-active" @click="chooseImport"><text class="primary-button-text">导入账单文件</text></button>
+        <text class="hint">导入前会自动备份当前账单，校验通过后才替换；校验失败会回滚到原账单。</text>
       </view>
 
       <view class="list-header">
-        <text class="list-title">已导入的数据库</text>
+        <text class="list-title">全部账单文件</text>
         <text class="list-caption">{{ files.length }} 个</text>
       </view>
       <view class="file-card">
@@ -25,11 +25,12 @@
           <view class="file-icon" :class="{ active: file == activePath }"><text class="file-icon-text">DB</text></view>
           <view class="file-copy">
             <text class="file-name">{{ baseName(file) }}</text>
-            <text class="file-tag">{{ file == activePath ? '当前使用中' : '点击切换为当前数据库' }}</text>
+            <text class="file-tag">{{ file == activePath ? '当前使用中' : '点击切换为当前账单' }}</text>
           </view>
-          <text class="file-arrow">›</text>
+          <text v-if="file != activePath" class="file-delete" @click.stop="removeFile(file)">删除</text>
+          <text v-else class="file-arrow">›</text>
         </view>
-        <view v-if="files.length == 0" class="empty-row"><text class="empty-text">还没有导入过数据库文件</text></view>
+        <view v-if="files.length == 0" class="empty-row"><text class="empty-text">还没有账单文件</text></view>
       </view>
 
       <view class="list-header">
@@ -42,14 +43,14 @@
       </view>
 
       <view class="tip-card">
-        <text class="tip-text">备份文件保存在应用目录的 backups 文件夹，导入过的数据库会保留在 databases 文件夹，方便随时切换。</text>
+        <text class="tip-text">列表包含应用目录下的全部 db 文件：当前账单、databases 文件夹（导入）和 backups 文件夹（自动备份），点击可切换，删除后无法恢复。</text>
       </view>
     </view>
   </scroll-view>
 </template>
 
 <script setup lang="ts">
-  import { getDatabaseError, getDatabasePath, importDatabaseFile, initDatabase, listDatabaseFiles, readSwitchLog, resetDatabaseConnection, switchDatabaseFile } from '@/common/ledger/database'
+  import { deleteDatabaseFile, getDatabaseError, getDatabasePath, importDatabaseFile, initDatabase, listDatabaseFiles, readSwitchLog, resetDatabaseConnection, switchDatabaseFile } from '@/common/ledger/database'
 
   const activePath = ref('')
   const files = ref<string[]>([])
@@ -94,8 +95,8 @@
         if (result.tempFiles.length == 0) return
         const file = result.tempFiles[0]
         uni.showModal({
-          title: '导入数据库',
-          content: `将导入「${file.name}」并替换当前数据库，原数据库会自动备份。`,
+          title: '导入账单',
+          content: `将导入「${file.name}」并替换当前账单，原账单会自动备份。`,
           confirmText: '导入',
           success: (modal) => {
             if (!modal.confirm) return
@@ -117,14 +118,14 @@
       reload()
       uni.showModal({
         title: '导入成功',
-        content: '新数据库已启用，原数据库已自动备份。',
+        content: '新账单已启用，原账单已自动备份。',
         showCancel: false,
         confirmText: '知道了'
       })
     } catch (error) {
       uni.hideLoading()
-      console.error('导入数据库失败', error)
-      uni.showToast({ title: '导入失败：文件不是有效的记账数据库', icon: 'none' })
+      console.error('导入账单失败', error)
+      uni.showToast({ title: '导入失败：文件不是有效的账单文件', icon: 'none' })
     }
   }
 
@@ -134,8 +135,8 @@
       return
     }
     uni.showModal({
-      title: '切换数据库',
-      content: `切换到「${baseName(file)}」？当前数据库会自动备份。`,
+      title: '切换账单',
+      content: `切换到「${baseName(file)}」？当前账单会自动备份。`,
       success: async (result) => {
         if (!result.confirm) return
         uni.showLoading({ title: '正在切换' })
@@ -143,11 +144,31 @@
           await switchDatabaseFile(file)
           uni.hideLoading()
           reload()
-          uni.showToast({ title: '已切换数据库', icon: 'success' })
+          uni.showToast({ title: '已切换账单', icon: 'success' })
         } catch (error) {
           uni.hideLoading()
-          console.error('切换数据库失败', error)
+          console.error('切换账单失败', error)
           uni.showToast({ title: '切换失败，请重试', icon: 'none' })
+        }
+      }
+    })
+  }
+
+  function removeFile(file: string): void {
+    uni.showModal({
+      title: '删除账单文件',
+      content: `确定删除「${baseName(file)}」？删除后无法恢复，建议先导出备份。`,
+      confirmText: '删除',
+      confirmColor: '#EF6A75',
+      success: (result) => {
+        if (!result.confirm) return
+        try {
+          deleteDatabaseFile(file)
+          reload()
+          uni.showToast({ title: '已删除', icon: 'success' })
+        } catch (error) {
+          console.error('删除账单文件失败', error)
+          uni.showToast({ title: '删除失败，请重试', icon: 'none' })
         }
       }
     })
@@ -159,39 +180,40 @@
 <style>
   page { background-color: #F6F7FB; }
   .scroll { flex: 1; background-color: #F6F7FB; }
-  .page { padding: 16px 16px 35px 16px; }
-  .card { padding: 18px; border-radius: 20px; background-color: #FFFFFF; }
-  .error-card { margin-bottom: 14px; background-color: #FFF3F3; }
+  .page { padding: 14px 14px 30px 14px; }
+  .card { padding: 16px; border-radius: 16px; background-color: #FFFFFF; }
+  .error-card { margin-bottom: 12px; background-color: #FFF3F3; }
   .error-title { color: #D9464F; font-size: 14px; font-weight: 600; }
   .error-text { color: #8B4A4F; font-size: 11px; line-height: 18px; margin-top: 8px; word-break: break-all; }
-  .retry-button { height: 40px; line-height: 40px; padding: 0; margin-top: 12px; border-radius: 12px; background-color: #E3616C; }
+  .retry-button { height: 38px; line-height: 38px; padding: 0; margin-top: 10px; border-radius: 11px; background-color: #E3616C; }
   .retry-button-active { background-color: #C94F59; }
-  .retry-text { color: #FFFFFF; font-size: 13px; font-weight: 600; line-height: 40px; }
+  .retry-text { color: #FFFFFF; font-size: 13px; font-weight: 600; line-height: 38px; }
   .card-head { flex-direction: row; align-items: center; justify-content: space-between; }
-  .card-title { color: #303143; font-size: 15px; font-weight: 600; }
-  .card-badge { padding: 3px 9px; border-radius: 9px; background-color: #EFEEFF; color: #625BD0; font-size: 10px; }
-  .path-text { color: #8A8C9C; font-size: 11px; line-height: 18px; margin-top: 10px; word-break: break-all; }
-  .primary-button { height: 46px; line-height: 46px; padding: 0; margin-top: 16px; border-radius: 14px; background-color: #6C63FF; }
+  .card-title { color: #303143; font-size: 14px; font-weight: 600; }
+  .card-badge { padding: 3px 8px; border-radius: 8px; background-color: #EFEEFF; color: #625BD0; font-size: 10px; }
+  .path-text { color: #8A8C9C; font-size: 11px; line-height: 18px; margin-top: 8px; word-break: break-all; }
+  .primary-button { height: 42px; line-height: 42px; padding: 0; margin-top: 14px; border-radius: 12px; background-color: #6C63FF; }
   .primary-button-active { background-color: #584FD8; }
-  .primary-button-text { color: #FFFFFF; font-size: 14px; font-weight: 600; line-height: 46px; }
-  .hint { color: #A0A2B0; font-size: 10px; line-height: 17px; margin-top: 10px; }
-  .list-header { flex-direction: row; align-items: center; justify-content: space-between; margin: 22px 2px 10px 2px; }
-  .list-title { color: #303143; font-size: 16px; font-weight: 600; }
-  .list-caption { color: #A0A2B0; font-size: 11px; }
-  .file-card { border-radius: 18px; overflow: hidden; background-color: #FFFFFF; }
-  .file-row { min-height: 64px; flex-direction: row; align-items: center; padding: 12px 16px; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #F3F3F7; }
+  .primary-button-text { color: #FFFFFF; font-size: 13px; font-weight: 600; line-height: 42px; }
+  .hint { color: #A0A2B0; font-size: 10px; line-height: 17px; margin-top: 8px; }
+  .list-header { flex-direction: row; align-items: center; justify-content: space-between; margin: 18px 2px 8px 2px; }
+  .list-title { color: #303143; font-size: 15px; font-weight: 600; }
+  .list-caption { color: #A0A2B0; font-size: 10px; }
+  .file-card { border-radius: 16px; overflow: hidden; background-color: #FFFFFF; }
+  .file-row { min-height: 56px; flex-direction: row; align-items: center; padding: 10px 14px; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #F3F3F7; }
   .row-active { background-color: #F8F7FF; }
-  .file-icon { width: 40px; height: 40px; border-radius: 13px; background-color: #F0F0F6; align-items: center; justify-content: center; }
+  .file-icon { width: 36px; height: 36px; border-radius: 11px; background-color: #F0F0F6; align-items: center; justify-content: center; }
   .file-icon.active { background-color: #EFEEFF; }
   .file-icon-text { color: #6C63FF; font-size: 11px; font-weight: 600; }
-  .file-copy { flex: 1; margin-left: 12px; }
+  .file-copy { flex: 1; margin-left: 10px; }
   .file-name { color: #37384A; font-size: 13px; }
-  .file-tag { color: #AFB1BE; font-size: 10px; margin-top: 4px; }
-  .file-arrow { color: #B7B9C4; font-size: 20px; }
-  .log-card { padding: 14px 16px; border-radius: 18px; background-color: #FFFFFF; }
-  .log-line { color: #70738A; font-size: 11px; line-height: 20px; }
-  .empty-row { padding: 22px 0; align-items: center; }
+  .file-tag { color: #AFB1BE; font-size: 10px; margin-top: 3px; }
+  .file-arrow { color: #B7B9C4; font-size: 18px; }
+  .file-delete { color: #E3616C; font-size: 12px; padding: 6px 4px 6px 12px; }
+  .log-card { padding: 12px 14px; border-radius: 16px; background-color: #FFFFFF; }
+  .log-line { color: #70738A; font-size: 11px; line-height: 19px; }
+  .empty-row { padding: 18px 0; align-items: center; }
   .empty-text { color: #AFB1BE; font-size: 11px; }
-  .tip-card { padding: 15px 17px; margin-top: 14px; border-radius: 15px; background-color: #EEECFF; }
-  .tip-text { color: #77758C; font-size: 11px; line-height: 19px; }
+  .tip-card { padding: 13px 15px; margin-top: 12px; border-radius: 14px; background-color: #EEECFF; }
+  .tip-text { color: #77758C; font-size: 11px; line-height: 18px; }
 </style>

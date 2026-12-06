@@ -48,7 +48,8 @@
   const expense = computed((): number => {
     let value = 0
     for (let i = 0; i < records.value.length; i++) {
-      if (records.value[i].type == 'expense') value += records.value[i].amount
+      // 待报销支出不占用预算
+      if (records.value[i].type == 'expense' && records.value[i].reimburseStatus == 0) value += records.value[i].amount
     }
     return value
   })
@@ -116,38 +117,38 @@
 <style>
   page { background-color: #F6F7FB; }
   .scroll { flex: 1; background-color: #F6F7FB; }
-  .page { padding: 14px 16px 35px; }
-  .month-card { height: 48px; flex-direction: row; align-items: center; justify-content: space-between; padding: 0 12px; border-radius: 16px; background-color: #FFFFFF; }
-  .month-arrow { width: 45px; color: #6C63FF; font-size: 29px; text-align: center; line-height: 38px; }
-  .month-title { color: #303143; font-size: 16px; font-weight: 600; }
-  .overview-card { padding: 24px 22px; margin-top: 14px; border-radius: 22px; background-image: linear-gradient(to bottom right, #625BF6, #8170E8); }
-  .overview-label { color: #DCD9FF; font-size: 12px; }
-  .overview-expense { color: #FFFFFF; font-size: 36px; font-weight: 600; margin-top: 8px; }
-  .overview-meta { margin-top: 5px; }
-  .overview-meta-text { color: #DCD9FF; font-size: 11px; }
-  .progress-track { height: 7px; margin-top: 22px; border-radius: 4px; background-color: #FFFFFF26; overflow: hidden; }
-  .progress-value { height: 7px; border-radius: 4px; background-color: #FFFFFF; }
+  .page { padding: 12px 14px 30px; }
+  .month-card { height: 44px; flex-direction: row; align-items: center; justify-content: space-between; padding: 0 11px; border-radius: 14px; background-color: #FFFFFF; }
+  .month-arrow { width: 42px; color: #6C63FF; font-size: 26px; text-align: center; line-height: 34px; }
+  .month-title { color: #303143; font-size: 15px; font-weight: 600; }
+  .overview-card { padding: 18px; margin-top: 12px; border-radius: 18px; background-image: linear-gradient(to bottom right, #625BF6, #8170E8); }
+  .overview-label { color: #DCD9FF; font-size: 11px; }
+  .overview-expense { color: #FFFFFF; font-size: 32px; font-weight: 600; margin-top: 6px; }
+  .overview-meta { margin-top: 4px; }
+  .overview-meta-text { color: #DCD9FF; font-size: 10px; }
+  .progress-track { height: 6px; margin-top: 16px; border-radius: 4px; background-color: #FFFFFF26; overflow: hidden; }
+  .progress-value { height: 6px; border-radius: 4px; background-color: #FFFFFF; }
   .progress-value.over { background-color: #FFD4D8; }
-  .budget-meta { flex-direction: row; justify-content: space-between; margin-top: 9px; }
-  .budget-meta-text { color: #E7E4FF; font-size: 11px; }
+  .budget-meta { flex-direction: row; justify-content: space-between; margin-top: 8px; }
+  .budget-meta-text { color: #E7E4FF; font-size: 10px; }
   .budget-meta-text.over { color: #FFE1E4; }
-  .edit-card { padding: 20px; margin-top: 14px; border-radius: 20px; background-color: #FFFFFF; }
-  .edit-title { color: #303143; font-size: 16px; font-weight: 600; }
-  .edit-caption { color: #9295A5; font-size: 11px; margin-top: 5px; }
-  .budget-input-wrap { height: 68px; flex-direction: row; align-items: center; margin-top: 18px; padding: 0 16px; border-radius: 15px; background-color: #F6F5FF; }
-  .budget-currency { color: #5D55D8; font-size: 22px; margin-right: 8px; }
-  .budget-input { flex: 1; height: 66px; color: #37334F; font-size: 30px; font-weight: 600; }
+  .edit-card { padding: 16px; margin-top: 12px; border-radius: 16px; background-color: #FFFFFF; }
+  .edit-title { color: #303143; font-size: 15px; font-weight: 600; }
+  .edit-caption { color: #9295A5; font-size: 10px; margin-top: 4px; }
+  .budget-input-wrap { height: 58px; flex-direction: row; align-items: center; margin-top: 14px; padding: 0 14px; border-radius: 13px; background-color: #F6F5FF; }
+  .budget-currency { color: #5D55D8; font-size: 20px; margin-right: 7px; }
+  .budget-input { flex: 1; height: 56px; color: #37334F; font-size: 26px; font-weight: 600; }
   .budget-placeholder { color: #C7C4E5; }
-  .preset-row { flex-direction: row; justify-content: space-between; margin-top: 16px; }
-  .preset-item { width: 23%; height: 34px; border-radius: 10px; align-items: center; justify-content: center; background-color: #F2F2F7; }
+  .preset-row { flex-direction: row; justify-content: space-between; margin-top: 12px; }
+  .preset-item { width: 23%; height: 30px; border-radius: 9px; align-items: center; justify-content: center; background-color: #F2F2F7; }
   .preset-active { background-color: #E5E2FF; }
-  .preset-text { color: #6F7182; font-size: 12px; }
-  .save-button { height: 50px; line-height: 50px; padding: 0; margin-top: 22px; border-radius: 16px; background-color: #6C63FF; }
-  .save-button-text { color: #FFFFFF; font-size: 16px; font-weight: 600; line-height: 50px; }
+  .preset-text { color: #6F7182; font-size: 11px; }
+  .save-button { height: 46px; line-height: 46px; padding: 0; margin-top: 18px; border-radius: 14px; background-color: #6C63FF; }
+  .save-button-text { color: #FFFFFF; font-size: 15px; font-weight: 600; line-height: 46px; }
   .save-active { background-color: #584FD8; }
-  .clear-button { height: 44px; line-height: 44px; padding: 0; margin-top: 10px; background-color: transparent; }
-  .clear-button-text { color: #9295A5; font-size: 13px; line-height: 44px; }
-  .tip-card { padding: 17px 18px; margin-top: 12px; border-radius: 16px; background-color: #EEECFF; }
-  .tip-title { color: #625BD0; font-size: 12px; font-weight: 600; }
-  .tip-text { color: #77758C; font-size: 12px; line-height: 20px; margin-top: 6px; }
+  .clear-button { height: 40px; line-height: 40px; padding: 0; margin-top: 8px; background-color: transparent; }
+  .clear-button-text { color: #9295A5; font-size: 12px; line-height: 40px; }
+  .tip-card { padding: 14px 15px; margin-top: 10px; border-radius: 14px; background-color: #EEECFF; }
+  .tip-title { color: #625BD0; font-size: 11px; font-weight: 600; }
+  .tip-text { color: #77758C; font-size: 11px; line-height: 18px; margin-top: 5px; }
 </style>

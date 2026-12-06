@@ -36,24 +36,7 @@
           <text class="list-caption">共 {{ records.length }} 笔</text>
         </view>
 
-        <view v-if="groups.length > 0" class="groups">
-          <view v-for="group in groups" :key="group.date" class="day-group">
-            <view class="day-header">
-              <text class="day-title">{{ group.title }}</text>
-              <text class="day-total">{{ group.total }}</text>
-            </view>
-            <view class="record-card">
-              <view v-for="item in group.items" :key="item.key" class="flow-row" hover-class="flow-row-active" @click="openFlowItem(item)">
-                <view class="flow-icon" :style="{ backgroundColor: item.color + '18' }"><text class="flow-icon-text" :style="{ color: item.color }">{{ item.icon }}</text></view>
-                <view class="flow-copy">
-                  <text class="flow-title">{{ item.title }}</text>
-                  <text class="flow-subtitle">{{ item.subtitle }}</text>
-                </view>
-                <text class="flow-amount" :style="{ color: item.amountColor }">{{ item.amountText }}</text>
-              </view>
-            </view>
-          </view>
-        </view>
+        <ledger-record-list v-if="records.length > 0 || transfers.length > 0" :records="records" :transfers="transfers" :account-id="accountId" :account-name="account.name" :show-account="false" @recordclick="openRecord" @transferclick="openTransfer" @recorddelete="removeRecord" @transferdelete="removeTransfer" @copyadd="copyRecord" />
         <view v-else class="empty-state">
           <view class="empty-icon"><text class="empty-icon-text">账</text></view>
           <text class="empty-title">该账户还没有收支记录</text>
@@ -103,12 +86,9 @@
 </template>
 
 <script setup lang="ts">
-  import { deleteAccount, deleteTransfer, getAccount, getAccountRecords, getAccountTransfers, getLeafAccounts, getGroupAccounts, initDatabase, renameAccount, setAccountBalance, moveAccountToGroup } from '@/common/ledger/database'
-  import { dateLabel, currentDate, formatMoney, summarize } from '@/common/ledger/model'
+  import { deleteAccount, deleteRecord, deleteTransfer, getAccount, getAccountRecords, getAccountTransfers, getLeafAccounts, getGroupAccounts, initDatabase, renameAccount, setAccountBalance, moveAccountToGroup } from '@/common/ledger/database'
+  import { currentDate, formatMoney, summarize } from '@/common/ledger/model'
   import type { Account, LedgerRecord, Transfer } from '@/common/ledger/model'
-
-  type FlowItem = { key: string, kind: 'record' | 'transfer', id: number, occurredAt: string, title: string, subtitle: string, amountText: string, amountColor: string, icon: string, color: string }
-  type DayGroup = { date: string, title: string, total: string, items: FlowItem[] }
 
   const accountId = ref(0)
   const account = ref<Account>({ id: 0, name: '', balance: 0, icon: '账', color: '#6C63FF', isDefault: false })
@@ -134,70 +114,6 @@
   const summary = computed(() => summarize(records.value))
   const incomeText = computed((): string => formatMoney(summary.value.income))
   const expenseText = computed((): string => formatMoney(summary.value.expense))
-  const groups = computed((): DayGroup[] => {
-    const items: FlowItem[] = []
-    const list = records.value
-    for (let i = 0; i < list.length; i++) {
-      const item = list[i]
-      const isExpense = item.type == 'expense'
-      items.push({
-        key: `r-${item.id}`,
-        kind: 'record',
-        id: item.id,
-        occurredAt: item.occurredAt,
-        title: item.category,
-        subtitle: `${item.occurredAt.substring(11, 16)}${item.note.length > 0 ? ' · ' + item.note : ''}`,
-        amountText: `${isExpense ? '-' : '+'}¥${formatMoney(item.amount)}`,
-        amountColor: isExpense ? '#333448' : '#2D9B73',
-        icon: item.icon,
-        color: item.color
-      })
-    }
-    const transferList = transfers.value
-    for (let i = 0; i < transferList.length; i++) {
-      const item = transferList[i]
-      const isOut = item.fromAccountId == account.value.id || (item.fromAccountId == 0 && item.fromAccount == account.value.name)
-      items.push({
-        key: `t-${item.id}`,
-        kind: 'transfer',
-        id: item.id,
-        occurredAt: item.occurredAt,
-        title: isOut ? `转账至 ${item.toAccount}` : `转账来自 ${item.fromAccount}`,
-        subtitle: `${item.occurredAt.substring(11, 16)}${item.note.length > 0 ? ' · ' + item.note : ''}`,
-        amountText: `${isOut ? '-' : '+'}¥${formatMoney(item.amount)}`,
-        amountColor: isOut ? '#333448' : '#2D9B73',
-        icon: '转',
-        color: '#6C63FF'
-      })
-    }
-    items.sort((a: FlowItem, b: FlowItem): number => a.occurredAt < b.occurredAt ? 1 : (a.occurredAt > b.occurredAt ? -1 : 0))
-    const result: DayGroup[] = []
-    for (let i = 0; i < items.length; i++) {
-      const item = items[i]
-      const date = item.occurredAt.substring(0, 10)
-      let group: DayGroup | null = null
-      for (let j = 0; j < result.length; j++) {
-        if (result[j].date == date) group = result[j]
-      }
-      if (group == null) {
-        group = { date: date, title: dateLabel(date), total: '', items: [] }
-        result.push(group)
-      }
-      group.items.push(item)
-    }
-    for (let i = 0; i < result.length; i++) {
-      const dayRecords: LedgerRecord[] = []
-      for (let j = 0; j < records.value.length; j++) {
-        if (records.value[j].occurredAt.startsWith(result[i].date)) dayRecords.push(records.value[j])
-      }
-      if (dayRecords.length == 0) continue
-      const value = summarize(dayRecords)
-      result[i].total = value.income > 0 && value.expense > 0
-        ? `收 ¥${formatMoney(value.income)}  支 ¥${formatMoney(value.expense)}`
-        : (value.income > 0 ? `+¥${formatMoney(value.income)}` : `-¥${formatMoney(value.expense)}`)
-    }
-    return result
-  })
 
   async function loadData(): Promise<void> {
     try {
@@ -343,25 +259,46 @@
     })
   }
 
-  function openFlowItem(item: FlowItem): void {
-    if (item.kind == 'record') {
-      uni.navigateTo({ url: `/pages/ledger/edit?id=${item.id}` })
-      return
-    }
-    const record = findTransfer(item.id)
-    if (record == null) return
+  function openRecord(id: number): void {
+    uni.navigateTo({ url: `/pages/ledger/edit?id=${id}` })
+  }
+
+  function copyRecord(id: number): void {
+    uni.navigateTo({ url: `/pages/ledger/edit?copyId=${id}` })
+  }
+
+  function removeRecord(id: number): void {
     uni.showModal({
-      title: '转账详情',
-      content: `${record.fromAccount} → ${record.toAccount}\n金额 ¥${formatMoney(record.amount)}\n时间 ${record.occurredAt}${record.note.length > 0 ? '\n备注 ' + record.note : ''}`,
-      confirmText: '删除转账',
-      cancelText: '关闭',
+      title: '删除账单',
+      content: '删除后无法恢复，确定删除这条记录吗？',
       confirmColor: '#EF6A75',
+      confirmText: '删除',
       success: async (result) => {
         if (!result.confirm) return
         try {
-          await deleteTransfer(item.id)
-          await loadData()
+          await deleteRecord(id)
           uni.showToast({ title: '已删除', icon: 'success' })
+          await loadData()
+        } catch (error) {
+          console.error('删除账单失败', error)
+          uni.showToast({ title: '删除失败，请重试', icon: 'none' })
+        }
+      }
+    })
+  }
+
+  function removeTransfer(transfer: Transfer): void {
+    uni.showModal({
+      title: '删除转账',
+      content: `删除后两个账户余额会还原，确定删除「${transfer.fromAccount} → ${transfer.toAccount}」吗？`,
+      confirmColor: '#EF6A75',
+      confirmText: '删除',
+      success: async (result) => {
+        if (!result.confirm) return
+        try {
+          await deleteTransfer(transfer.id)
+          uni.showToast({ title: '已删除', icon: 'success' })
+          await loadData()
         } catch (error) {
           console.error('删除转账失败', error)
           uni.showToast({ title: '删除失败，请重试', icon: 'none' })
@@ -370,12 +307,25 @@
     })
   }
 
-  function findTransfer(id: number): Transfer | null {
-    const list = transfers.value
-    for (let i = 0; i < list.length; i++) {
-      if (list[i].id == id) return list[i]
-    }
-    return null
+  function openTransfer(transfer: Transfer): void {
+    uni.showModal({
+      title: '转账详情',
+      content: `${transfer.fromAccount} → ${transfer.toAccount}\n金额 ¥${formatMoney(transfer.amount)}\n时间 ${transfer.occurredAt}${transfer.note.length > 0 ? '\n备注 ' + transfer.note : ''}`,
+      confirmText: '删除转账',
+      cancelText: '关闭',
+      confirmColor: '#EF6A75',
+      success: async (result) => {
+        if (!result.confirm) return
+        try {
+          await deleteTransfer(transfer.id)
+          await loadData()
+          uni.showToast({ title: '已删除', icon: 'success' })
+        } catch (error) {
+          console.error('删除转账失败', error)
+          uni.showToast({ title: '删除失败，请重试', icon: 'none' })
+        }
+      }
+    })
   }
 
   function addRecord(): void {
@@ -396,52 +346,39 @@
   page { background-color: #F6F7FB; }
   .root { flex: 1; background-color: #F6F7FB; }
   .scroll { flex: 1; }
-  .body { padding: 14px 16px 35px 16px; }
-  .balance-card { padding: 20px; border-radius: 24px; background-image: linear-gradient(to bottom right, #625BF6, #8A7BF0); }
+  .body { padding: 12px 14px 30px 14px; }
+  .balance-card { padding: 16px 18px; border-radius: 20px; background-image: linear-gradient(to bottom right, #625BF6, #8A7BF0); }
   .balance-head { flex-direction: row; align-items: center; }
-  .account-icon { width: 42px; height: 42px; border-radius: 14px; align-items: center; justify-content: center; }
-  .account-icon-text { color: #FFFFFF; font-size: 18px; font-weight: 600; }
-  .balance-copy { flex: 1; margin-left: 11px; }
-  .account-name { color: #FFFFFF; font-size: 17px; font-weight: 600; }
-  .account-tag { color: #DCD9FF; font-size: 10px; margin-top: 4px; }
+  .account-icon { width: 38px; height: 38px; border-radius: 12px; align-items: center; justify-content: center; }
+  .account-icon-text { color: #FFFFFF; font-size: 16px; font-weight: 600; }
+  .balance-copy { flex: 1; margin-left: 10px; }
+  .account-name { color: #FFFFFF; font-size: 16px; font-weight: 600; }
+  .account-tag { color: #DCD9FF; font-size: 10px; margin-top: 3px; }
   .setting-link { color: #FFFFFF; font-size: 12px; padding: 6px 0 6px 10px; }
-  .balance-label { color: #DCD9FF; font-size: 11px; margin-top: 18px; }
-  .balance-row { flex-direction: row; align-items: center; margin-top: 4px; }
-  .balance-currency { color: #FFFFFF; font-size: 20px; margin-right: 4px; }
-  .balance-value { color: #FFFFFF; font-size: 34px; font-weight: 600; }
-  .action-row { flex-direction: row; margin-top: 14px; }
-  .primary-button { flex: 1; height: 36px; line-height: 36px; padding: 0; border-radius: 18px; background-color: #FFFFFF; }
+  .balance-label { color: #DCD9FF; font-size: 11px; margin-top: 14px; }
+  .balance-row { flex-direction: row; align-items: center; margin-top: 3px; }
+  .balance-currency { color: #FFFFFF; font-size: 18px; margin-right: 4px; }
+  .balance-value { color: #FFFFFF; font-size: 30px; font-weight: 600; }
+  .action-row { flex-direction: row; margin-top: 12px; }
+  .primary-button { flex: 1; height: 34px; line-height: 34px; padding: 0; border-radius: 17px; background-color: #FFFFFF; }
   .primary-button-active { background-color: #EFEEFF; }
-  .primary-button-text { color: #5C54D9; font-size: 13px; font-weight: 600; line-height: 36px; }
-  .modify-button { flex: 1; height: 36px; line-height: 36px; padding: 0; margin-left: 10px; border-radius: 18px; background-color: #FFFFFF2E; }
+  .primary-button-text { color: #5C54D9; font-size: 12px; font-weight: 600; line-height: 34px; }
+  .modify-button { flex: 1; height: 34px; line-height: 34px; padding: 0; margin-left: 10px; border-radius: 17px; background-color: #FFFFFF2E; }
   .modify-button-active { background-color: #FFFFFF18; }
-  .modify-button-text { color: #FFFFFF; font-size: 13px; font-weight: 500; line-height: 36px; }
-  .stat-row { flex-direction: row; margin-top: 18px; padding-top: 15px; border-top-width: 1px; border-top-style: solid; border-top-color: #FFFFFF26; }
+  .modify-button-text { color: #FFFFFF; font-size: 12px; font-weight: 500; line-height: 34px; }
+  .stat-row { flex-direction: row; margin-top: 14px; padding-top: 12px; border-top-width: 1px; border-top-style: solid; border-top-color: #FFFFFF26; }
   .stat-item { flex: 1; align-items: center; }
   .stat-label { color: #DCD9FF; font-size: 10px; }
-  .stat-value { color: #FFFFFF; font-size: 13px; font-weight: 500; margin-top: 5px; }
-  .stat-divider { width: 1px; height: 24px; background-color: #FFFFFF24; align-self: center; }
-  .list-header { flex-direction: row; align-items: center; justify-content: space-between; margin: 22px 2px 10px 2px; }
-  .list-title { color: #303143; font-size: 16px; font-weight: 600; }
-  .list-caption { color: #A0A2B0; font-size: 11px; }
-  .day-group { margin-top: 10px; }
-  .day-header { flex-direction: row; align-items: center; justify-content: space-between; padding: 0 3px 8px 3px; }
-  .day-title { color: #686B7D; font-size: 12px; font-weight: 500; }
-  .day-total { color: #9295A5; font-size: 11px; }
-  .record-card { border-radius: 18px; overflow: hidden; background-color: #FFFFFF; }
-  .flow-row { min-height: 64px; flex-direction: row; align-items: center; padding: 12px 15px; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #F5F5F9; }
-  .flow-row-active { background-color: #F8F7FF; }
-  .flow-icon { width: 38px; height: 38px; border-radius: 12px; align-items: center; justify-content: center; }
-  .flow-icon-text { font-size: 15px; font-weight: 600; }
-  .flow-copy { flex: 1; margin-left: 11px; }
-  .flow-title { color: #34354A; font-size: 14px; }
-  .flow-subtitle { color: #A0A2B0; font-size: 10px; margin-top: 4px; }
-  .flow-amount { font-size: 15px; font-weight: 600; }
-  .empty-state { align-items: center; padding: 45px 20px 20px 20px; }
-  .empty-icon { width: 58px; height: 58px; align-items: center; justify-content: center; border-radius: 20px; background-color: #EAE9FA; }
-  .empty-icon-text { color: #7770D8; font-size: 21px; }
-  .empty-title { color: #515366; font-size: 14px; margin-top: 16px; }
-  .empty-desc { color: #A0A2B0; font-size: 12px; margin-top: 8px; }
+  .stat-value { color: #FFFFFF; font-size: 12px; font-weight: 500; margin-top: 4px; }
+  .stat-divider { width: 1px; height: 22px; background-color: #FFFFFF24; align-self: center; }
+  .list-header { flex-direction: row; align-items: center; justify-content: space-between; margin: 18px 2px 8px 2px; }
+  .list-title { color: #303143; font-size: 15px; font-weight: 600; }
+  .list-caption { color: #A0A2B0; font-size: 10px; }
+  .empty-state { align-items: center; padding: 36px 20px 16px 20px; }
+  .empty-icon { width: 52px; height: 52px; align-items: center; justify-content: center; border-radius: 18px; background-color: #EAE9FA; }
+  .empty-icon-text { color: #7770D8; font-size: 20px; }
+  .empty-title { color: #515366; font-size: 13px; margin-top: 14px; }
+  .empty-desc { color: #A0A2B0; font-size: 11px; margin-top: 7px; }
   .mask { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: #00000055; }
   .sheet { position: absolute; left: 0; right: 0; bottom: 0; padding: 20px 18px calc(20px + var(--uni-safe-area-inset-bottom)) 18px; border-top-left-radius: 24px; border-top-right-radius: 24px; background-color: #FFFFFF; }
   .sheet-head { flex-direction: row; align-items: center; justify-content: space-between; }

@@ -1,0 +1,311 @@
+<template>
+  <view class="record-list">
+    <view v-if="groups.length > 0" class="record-groups">
+      <view v-for="group in groups" :key="group.date" class="day-group">
+        <view class="day-header">
+          <text class="day-title">{{ group.title }}</text>
+          <text v-if="showTotal && group.total.length > 0" class="day-total">{{ group.total }}</text>
+        </view>
+        <view class="record-card">
+          <view v-for="item in group.items" :key="item.key" class="swipe-box">
+            <view class="swipe-actions">
+              <view v-if="item.kind == 'record'" class="swipe-action copy-action" @click="onCopy(item)"><text class="swipe-action-text">复制</text></view>
+              <view class="swipe-action delete-action" :class="{ 'delete-action-wide': item.kind == 'transfer' }" @click="onDelete(item)"><text class="swipe-action-text">删除</text></view>
+            </view>
+            <view class="record-row swipe-content" hover-class="record-row-active" :style="swipeStyle(item.key)" @click="onRowClick(item)"
+              @touchstart="onSwipeStart($event as TouchEvent, item.key)" @touchmove="onSwipeMove($event as TouchEvent, item.key)"
+              @touchend="onSwipeEnd(item.key)" @touchcancel="onSwipeEnd(item.key)">
+              <view class="record-icon" :style="{ backgroundColor: item.color + '18' }">
+                <text class="record-icon-text" :style="{ color: item.color }">{{ item.icon }}</text>
+              </view>
+              <view class="record-main">
+                <view class="record-title-row">
+                  <text class="record-title" :max-lines="1">{{ item.title }}</text>
+                  <text v-if="item.reimburseTag.length > 0" class="record-reimburse-tag" :style="{ color: item.reimburseColor, backgroundColor: item.reimburseColor + '14' }">{{ item.reimburseTag }}</text>
+                </view>
+                <text v-if="item.subtitle.length > 0" class="record-subtitle" :max-lines="1">{{ item.subtitle }}</text>
+              </view>
+              <view class="record-side">
+                <text class="record-amount" :style="{ color: item.amountColor }">{{ item.amountText }}</text>
+                <text class="record-time">{{ timeOf(item.occurredAt) }}</text>
+              </view>
+            </view>
+          </view>
+        </view>
+      </view>
+    </view>
+    <view v-else-if="emptyText.length > 0" class="record-empty">
+      <text class="record-empty-text">{{ emptyText }}</text>
+    </view>
+  </view>
+</template>
+
+<script setup lang="ts">
+  import { dateLabel, formatMoney } from '@/common/ledger/model'
+  import type { LedgerRecord, Transfer } from '@/common/ledger/model'
+
+  type RowItem = {
+    key: string
+    kind: string
+    id: number
+    index: number
+    occurredAt: string
+    title: string
+    subtitle: string
+    amountText: string
+    amountColor: string
+    icon: string
+    color: string
+    transfer: Transfer | null
+    reimburseTag: string
+    reimburseColor: string
+  }
+  type DayGroup = { date: string, title: string, total: string, items: RowItem[] }
+
+  const props = defineProps({
+    records: {
+      type: Array as PropType<LedgerRecord[]>,
+      default: (): LedgerRecord[] => []
+    },
+    transfers: {
+      type: Array as PropType<Transfer[]>,
+      default: (): Transfer[] => []
+    },
+    accountId: { type: Number, default: 0 },
+    accountName: { type: String, default: '' },
+    totalType: { type: String, default: 'all' },
+    showTotal: { type: Boolean, default: true },
+    showAccount: { type: Boolean, default: true },
+    emptyText: { type: String, default: '' }
+  })
+  const emit = defineEmits(['recordclick', 'transferclick', 'recorddelete', 'transferdelete', 'copyadd'])
+
+  const SWIPE_ACTION_WIDTH = 144
+  const openSwipeKey = ref('')
+  const activeSwipeKey = ref('')
+  const swipeOffset = ref(0)
+  let swipeStartX = 0
+  let swipeStartY = 0
+  let swipeStartOffset = 0
+  let swipeStarted = false
+  let isSwiping = false
+  let suppressClickUntil = 0
+
+  function swipeStyle(key: string): string {
+    if (activeSwipeKey.value == key) return `transform: translateX(${swipeOffset.value}px); transition-duration: 0ms;`
+    if (openSwipeKey.value == key) return `transform: translateX(-${SWIPE_ACTION_WIDTH}px); transition-duration: 180ms;`
+    return 'transform: translateX(0px); transition-duration: 180ms;'
+  }
+
+  function closeSwipe(): void {
+    openSwipeKey.value = ''
+  }
+
+  function onSwipeStart(event: TouchEvent, key: string): void {
+    if (openSwipeKey.value.length > 0 && openSwipeKey.value != key) closeSwipe()
+    const touch = event.touches[0]
+    swipeStartX = touch.clientX
+    swipeStartY = touch.clientY
+    swipeStartOffset = openSwipeKey.value == key ? -SWIPE_ACTION_WIDTH : 0
+    activeSwipeKey.value = key
+    swipeOffset.value = swipeStartOffset
+    swipeStarted = false
+    isSwiping = false
+  }
+
+  function onSwipeMove(event: TouchEvent, key: string): void {
+    if (activeSwipeKey.value != key) return
+    const touch = event.touches[0]
+    const deltaX = touch.clientX - swipeStartX
+    const deltaY = touch.clientY - swipeStartY
+    if (!swipeStarted && (Math.abs(deltaX) > 10 || Math.abs(deltaY) > 10)) {
+      swipeStarted = true
+      isSwiping = Math.abs(deltaX) > Math.abs(deltaY)
+    }
+    if (!isSwiping) return
+    event.preventDefault()
+    swipeOffset.value = Math.max(-SWIPE_ACTION_WIDTH, Math.min(0, swipeStartOffset + deltaX))
+  }
+
+  function onSwipeEnd(key: string): void {
+    if (activeSwipeKey.value != key) return
+    if (isSwiping) {
+      openSwipeKey.value = swipeOffset.value < -SWIPE_ACTION_WIDTH / 2 ? key : ''
+      suppressClickUntil = Date.now() + 250
+    }
+    activeSwipeKey.value = ''
+    swipeStarted = false
+    isSwiping = false
+  }
+
+  function onCopy(item: RowItem): void {
+    closeSwipe()
+    if (item.kind != 'record') return
+    emit('copyadd', item.id)
+  }
+
+  function onDelete(item: RowItem): void {
+    closeSwipe()
+    if (item.kind == 'transfer') {
+      if (item.transfer != null) emit('transferdelete', item.transfer)
+      return
+    }
+    emit('recorddelete', item.id)
+  }
+
+  function timeOf(occurredAt: string): string {
+    return occurredAt.length >= 16 ? occurredAt.substring(11, 16) : ''
+  }
+
+  function recordSubtitle(record: LedgerRecord): string {
+    if (record.note.length > 0) {
+      return props.showAccount && record.account.length > 0 ? `${record.note} · ${record.account}` : record.note
+    }
+    return props.showAccount ? record.account : ''
+  }
+
+  function dayTotal(date: string): string {
+    let income = 0
+    let expense = 0
+    const list = props.records
+    for (let i = 0; i < list.length; i++) {
+      const item = list[i]
+      if (!item.occurredAt.startsWith(date)) continue
+      // 待报销/已报销相关记录不计入日合计
+      if (item.reimburseStatus != 0) continue
+      if (item.type == 'expense') {
+        expense += item.amount
+      } else {
+        income += item.amount
+      }
+    }
+    if (props.totalType == 'expense') return expense > 0 ? `-¥${formatMoney(expense)}` : ''
+    if (props.totalType == 'income') return income > 0 ? `+¥${formatMoney(income)}` : ''
+    if (income > 0 && expense > 0) return `收 ¥${formatMoney(income)}  支 ¥${formatMoney(expense)}`
+    if (income > 0) return `+¥${formatMoney(income)}`
+    if (expense > 0) return `-¥${formatMoney(expense)}`
+    return ''
+  }
+
+  const groups = computed((): DayGroup[] => {
+    const items: RowItem[] = []
+    let index = 0
+    const list = props.records
+    for (let i = 0; i < list.length; i++) {
+      const item = list[i]
+      const isExpense = item.type == 'expense'
+      // 报销状态：0 普通，1 待报销支出，2 已报销支出 / 报销入账
+      let reimburseTag = ''
+      let reimburseColor = ''
+      if (item.reimburseStatus == 1) {
+        reimburseTag = '待报销'
+        reimburseColor = '#D98A1F'
+      } else if (item.reimburseStatus == 2 && isExpense) {
+        reimburseTag = '已报销'
+        reimburseColor = '#2D9B73'
+      } else if (item.reimburseStatus == 2) {
+        reimburseTag = '报销入账'
+        reimburseColor = '#2D9B73'
+      }
+      items.push({
+        key: `r-${item.id}`,
+        kind: 'record',
+        id: item.id,
+        index: index,
+        occurredAt: item.occurredAt,
+        title: item.category,
+        subtitle: recordSubtitle(item),
+        amountText: `${isExpense ? '-' : '+'}¥${formatMoney(item.amount)}`,
+        amountColor: reimburseTag.length == 0 ? (isExpense ? '#292A38' : '#2D9B73') : '#A0A2B0',
+        icon: item.icon,
+        color: item.color,
+        transfer: null,
+        reimburseTag: reimburseTag,
+        reimburseColor: reimburseColor
+      })
+      index++
+    }
+    const transferList = props.transfers
+    for (let i = 0; i < transferList.length; i++) {
+      const item = transferList[i]
+      const isOut = item.fromAccountId == props.accountId || (item.fromAccountId == 0 && item.fromAccount == props.accountName)
+      items.push({
+        key: `t-${item.id}`,
+        kind: 'transfer',
+        id: item.id,
+        index: index,
+        occurredAt: item.occurredAt,
+        title: isOut ? `转账至 ${item.toAccount}` : `转账来自 ${item.fromAccount}`,
+        subtitle: item.note,
+        amountText: `${isOut ? '-' : '+'}¥${formatMoney(item.amount)}`,
+        amountColor: isOut ? '#292A38' : '#2D9B73',
+        icon: '转',
+        color: '#6C63FF',
+        transfer: item,
+        reimburseTag: '',
+        reimburseColor: ''
+      })
+      index++
+    }
+    items.sort((a: RowItem, b: RowItem): number => a.occurredAt < b.occurredAt ? 1 : (a.occurredAt > b.occurredAt ? -1 : (a.index - b.index)))
+    const result: DayGroup[] = []
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i]
+      const date = item.occurredAt.substring(0, 10)
+      let group: DayGroup | null = null
+      for (let j = 0; j < result.length; j++) {
+        if (result[j].date == date) group = result[j]
+      }
+      if (group == null) {
+        group = { date: date, title: dateLabel(date), total: dayTotal(date), items: [] }
+        result.push(group)
+      }
+      group.items.push(item)
+    }
+    return result
+  })
+
+  function onRowClick(item: RowItem): void {
+    if (Date.now() < suppressClickUntil) return
+    if (openSwipeKey.value.length > 0) {
+      closeSwipe()
+      return
+    }
+    if (item.kind == 'transfer') {
+      if (item.transfer != null) emit('transferclick', item.transfer)
+      return
+    }
+    emit('recordclick', item.id)
+  }
+</script>
+
+<style>
+  .record-list { width: 100%; }
+  .day-group { margin-top: 8px; }
+  .day-header { flex-direction: row; align-items: center; justify-content: space-between; padding: 0 3px 6px 3px; }
+  .day-title { color: #686B7D; font-size: 11px; font-weight: 500; }
+  .day-total { color: #9295A5; font-size: 10px; }
+  .record-card { border-radius: 16px; overflow: hidden; background-color: #FFFFFF; }
+  .swipe-box { position: relative; overflow: hidden; }
+  .swipe-content { position: relative; z-index: 1; transition-property: transform; transition-timing-function: ease; }
+  .swipe-actions { position: absolute; top: 0; right: 0; bottom: 0; width: 144px; flex-direction: row; }
+  .swipe-action { width: 72px; height: 100%; align-items: center; justify-content: center; }
+  .copy-action { background-color: #625BD0; }
+  .delete-action { background-color: #EF6A75; }
+  .delete-action-wide { width: 144px; }
+  .swipe-action-text { color: #FFFFFF; font-size: 13px; }
+  .record-row { min-height: 54px; flex-direction: row; align-items: center; padding: 8px 12px; background-color: #FFFFFF; }
+  .record-row-active { background-color: #F5F4FF; }
+  .record-icon { width: 34px; height: 34px; border-radius: 11px; align-items: center; justify-content: center; flex-shrink: 0; }
+  .record-icon-text { font-size: 14px; font-weight: 600; }
+  .record-main { flex: 1; margin-left: 10px; margin-right: 8px; overflow: hidden; }
+  .record-title-row { flex-direction: row; align-items: center; }
+  .record-reimburse-tag { margin-left: 6px; padding: 1px 6px; border-radius: 7px; font-size: 10px; font-weight: 600; flex-shrink: 0; }
+  .record-title { color: #242536; font-size: 14px; font-weight: 500; }
+  .record-subtitle { margin-top: 3px; color: #9295A5; font-size: 11px; white-space: nowrap; text-overflow: ellipsis; }
+  .record-side { align-items: flex-end; }
+  .record-amount { font-size: 15px; font-weight: 600; }
+  .record-time { color: #AFB1BE; font-size: 10px; margin-top: 3px; }
+  .record-empty { padding: 24px 0 14px 0; align-items: center; }
+  .record-empty-text { color: #A0A2B0; font-size: 12px; }
+</style>

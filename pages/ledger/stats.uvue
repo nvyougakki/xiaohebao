@@ -83,17 +83,7 @@
           </view>
         </view>
 
-        <view v-if="groups.length > 0" class="groups">
-          <view v-for="group in groups" :key="group.date" class="day-group">
-            <view class="day-header">
-              <text class="day-title">{{ group.title }}</text>
-              <text class="day-total">{{ group.total }}</text>
-            </view>
-            <view class="record-card">
-              <ledger-record v-for="item in group.records" :key="item.id" :record="item" @click="openRecord" />
-            </view>
-          </view>
-        </view>
+        <ledger-record-list v-if="detailRecords.length > 0" :records="detailRecords" :total-type="selectedType" @recordclick="openRecord" @recorddelete="removeRecord" @copyadd="copyRecord" />
         <view v-else class="detail-empty">
           <text class="detail-empty-text">该时间段没有{{ selectedType == 'expense' ? '支出' : '收入' }}记录</text>
         </view>
@@ -105,14 +95,13 @@
 </template>
 
 <script setup lang="ts">
-  import { getCategories, getYearRecords, initDatabase } from '@/common/ledger/database'
-  import { currentDate, currentMonth, currentYear, dateLabel, formatMoney, monthTitle, pad2, shiftMonth, summarize } from '@/common/ledger/model'
+  import { deleteRecord, getCategories, getYearRecords, initDatabase } from '@/common/ledger/database'
+  import { currentDate, currentMonth, currentYear, formatMoney, monthTitle, pad2, shiftMonth } from '@/common/ledger/model'
   import type { Category, LedgerRecord, RecordType } from '@/common/ledger/model'
 
   type CategoryStat = { name: string, color: string, amount: number, percent: number }
   type CategoryTarget = { name: string, color: string }
   type BarItem = { key: string, label: string, amount: number, height: number }
-  type DayGroup = { date: string, title: string, total: string, records: LedgerRecord[] }
 
   const unit = ref<'month' | 'year'>('month')
   const selectedMonth = ref(currentMonth())
@@ -146,6 +135,8 @@
     const result: LedgerRecord[] = []
     const list = scopeRecords.value
     for (let i = 0; i < list.length; i++) {
+      // 待报销/已报销相关记录不计入统计分析
+      if (list[i].reimburseStatus != 0) continue
       if (list[i].type == selectedType.value) result.push(list[i])
     }
     return result
@@ -267,29 +258,6 @@
     }
     return result
   })
-  const groups = computed((): DayGroup[] => {
-    const result: DayGroup[] = []
-    const list = detailRecords.value
-    for (let i = 0; i < list.length; i++) {
-      const item = list[i]
-      const date = item.occurredAt.substring(0, 10)
-      let group: DayGroup | null = null
-      for (let j = 0; j < result.length; j++) {
-        if (result[j].date == date) group = result[j]
-      }
-      if (group == null) {
-        group = { date: date, title: dateLabel(date), total: '', records: [] }
-        result.push(group)
-      }
-      group.records.push(item)
-    }
-    for (let i = 0; i < result.length; i++) {
-      const daySummary = summarize(result[i].records)
-      const isExpense = selectedType.value == 'expense'
-      result[i].total = isExpense ? `-¥${formatMoney(daySummary.expense)}` : `+¥${formatMoney(daySummary.income)}`
-    }
-    return result
-  })
 
   function addRecord(): void {
     let date = currentDate()
@@ -304,6 +272,30 @@
 
   function openRecord(id: number): void {
     uni.navigateTo({ url: `/pages/ledger/edit?id=${id}` })
+  }
+
+  function removeRecord(id: number): void {
+    uni.showModal({
+      title: '删除账单',
+      content: '删除后无法恢复，确定删除这条记录吗？',
+      confirmColor: '#EF6A75',
+      confirmText: '删除',
+      success: async (result) => {
+        if (!result.confirm) return
+        try {
+          await deleteRecord(id)
+          uni.showToast({ title: '已删除', icon: 'success' })
+          await loadData()
+        } catch (error) {
+          console.error('删除账单失败', error)
+          uni.showToast({ title: '删除失败，请重试', icon: 'none' })
+        }
+      }
+    })
+  }
+
+  function copyRecord(id: number): void {
+    uni.navigateTo({ url: `/pages/ledger/edit?copyId=${id}` })
   }
 
   function shortMoney(cents: number): string {
@@ -365,94 +357,105 @@
     }
   }
 
+  let lastBackTime = 0
+
+  onBackPress((options: OnBackPressOptions): boolean | null => {
+    if (options.from == 'backbutton') {
+      const now = Date.now()
+      if (now - lastBackTime < 2000) {
+        lastBackTime = 0
+        uni.exit({})
+        return true
+      }
+      lastBackTime = now
+      uni.showToast({ title: '再按一次退出应用', icon: 'none', duration: 1500 })
+      return true
+    }
+    return null
+  })
+
   onPageShow(() => loadData())
 </script>
 
 <style>
   page { background-color: #F6F7FB; }
   .root { flex: 1; background-color: #F6F7FB; }
-  .filter { padding: 8px 16px 10px 16px; background-color: #F6F7FB; }
+  .filter { padding: 6px 14px 8px 14px; background-color: #F6F7FB; }
   .unit-row { flex-direction: row; justify-content: center; }
-  .time-row { flex-direction: row; align-items: center; justify-content: center; margin-top: 8px; }
-  .time-arrow { width: 34px; height: 34px; text-align: center; line-height: 32px; color: #625BF6; font-size: 24px; }
-  .time-picker { flex-direction: row; align-items: center; padding: 7px 16px; border-radius: 12px; background-color: #FFFFFF; }
-  .time-text { color: #2F3041; font-size: 15px; font-weight: 600; }
-  .unit-switch { flex-direction: row; padding: 3px; border-radius: 10px; background-color: #E9EAF1; }
-  .unit-item { width: 46px; height: 26px; border-radius: 8px; align-items: center; justify-content: center; }
+  .time-row { flex-direction: row; align-items: center; justify-content: center; margin-top: 6px; }
+  .time-arrow { width: 32px; height: 32px; text-align: center; line-height: 30px; color: #625BF6; font-size: 22px; }
+  .time-picker { flex-direction: row; align-items: center; padding: 6px 14px; border-radius: 11px; background-color: #FFFFFF; }
+  .time-text { color: #2F3041; font-size: 14px; font-weight: 600; }
+  .unit-switch { flex-direction: row; padding: 3px; border-radius: 9px; background-color: #E9EAF1; }
+  .unit-item { width: 44px; height: 24px; border-radius: 7px; align-items: center; justify-content: center; }
   .unit-item.active { background-color: #FFFFFF; }
   .unit-text { color: #858797; font-size: 11px; }
   .unit-text.active { color: #5C54D9; font-weight: 600; }
-  .type-tabs { flex-direction: row; padding: 3px; margin-top: 8px; border-radius: 12px; background-color: #E9EAF1; }
-  .type-tab { flex: 1; height: 30px; border-radius: 9px; align-items: center; justify-content: center; }
+  .type-tabs { flex-direction: row; padding: 3px; margin-top: 6px; border-radius: 11px; background-color: #E9EAF1; }
+  .type-tab { flex: 1; height: 28px; border-radius: 8px; align-items: center; justify-content: center; }
   .type-tab.active { background-color: #FFFFFF; }
   .type-text { color: #858797; font-size: 12px; }
   .type-text.active { color: #5D55D8; font-weight: 600; }
   .scroll { flex: 1; }
-  .body { padding: 2px 16px 35px 16px; }
-  .total-card { padding: 20px; border-radius: 22px; background-image: linear-gradient(to bottom right, #625BF6, #8474EA); }
+  .body { padding: 2px 14px 90px 14px; }
+  .total-card { padding: 16px 18px; border-radius: 18px; background-image: linear-gradient(to bottom right, #625BF6, #8474EA); }
   .total-card.income { background-image: linear-gradient(to bottom right, #2B9B76, #52B893); }
-  .total-label { color: #E4E1FF; font-size: 12px; }
-  .total-row { flex-direction: row; align-items: center; margin-top: 7px; }
-  .total-currency { color: #FFFFFF; font-size: 21px; margin-right: 4px; }
-  .total-value { color: #FFFFFF; font-size: 34px; font-weight: 600; }
-  .total-meta { flex-direction: row; margin-top: 12px; }
-  .total-meta-text { color: #E7E5FF; font-size: 11px; }
-  .total-meta-divider { color: #E7E5FF; margin: 0 9px; }
-  .chart-card { margin-top: 13px; padding: 17px; border-radius: 20px; background-color: #FFFFFF; }
+  .total-label { color: #E4E1FF; font-size: 11px; }
+  .total-row { flex-direction: row; align-items: center; margin-top: 5px; }
+  .total-currency { color: #FFFFFF; font-size: 19px; margin-right: 4px; }
+  .total-value { color: #FFFFFF; font-size: 30px; font-weight: 600; }
+  .total-meta { flex-direction: row; margin-top: 10px; }
+  .total-meta-text { color: #E7E5FF; font-size: 10px; }
+  .total-meta-divider { color: #E7E5FF; margin: 0 8px; }
+  .chart-card { margin-top: 11px; padding: 14px; border-radius: 16px; background-color: #FFFFFF; }
   .section-heading { flex-direction: row; align-items: center; justify-content: space-between; }
-  .section-title { color: #303143; font-size: 15px; font-weight: 600; }
-  .section-caption { color: #A0A2B0; font-size: 11px; }
-  .bar-chart { height: 172px; flex-direction: row; align-items: flex-end; margin-top: 16px; }
-  .bar-column { flex: 1; height: 172px; align-items: center; }
-  .bar-value-wrap { height: 18px; justify-content: center; }
+  .section-title { color: #303143; font-size: 14px; font-weight: 600; }
+  .section-caption { color: #A0A2B0; font-size: 10px; }
+  .bar-chart { height: 148px; flex-direction: row; align-items: flex-end; margin-top: 12px; }
+  .bar-column { flex: 1; height: 148px; align-items: center; }
+  .bar-value-wrap { height: 16px; justify-content: center; }
   .bar-amount { color: #888B9C; font-size: 8px; }
-  .bar-track { width: 6px; height: 132px; border-radius: 3px; background-color: #F0F0F5; justify-content: flex-end; overflow: hidden; }
+  .bar-track { width: 6px; height: 110px; border-radius: 3px; background-color: #F0F0F5; justify-content: flex-end; overflow: hidden; }
   .bar-value { width: 6px; min-height: 0; border-radius: 3px; background-color: #7770E8; }
   .bar-value.income { background-color: #43AA8B; }
-  .bar-label { color: #9295A5; font-size: 7px; margin-top: 7px; }
-  .chart-empty { padding: 10px 0 0 0; align-items: center; }
+  .bar-label { color: #9295A5; font-size: 7px; margin-top: 6px; }
+  .chart-empty { padding: 8px 0 0 0; align-items: center; }
   .chart-empty-text { color: #AFB1BE; font-size: 11px; }
-  .rank-card { margin-top: 13px; padding: 17px; border-radius: 20px; background-color: #FFFFFF; }
-  .category-level-switch { flex-direction: row; padding: 3px; margin-top: 12px; border-radius: 11px; background-color: #F0F0F6; }
-  .category-level-item { flex: 1; height: 28px; border-radius: 8px; align-items: center; justify-content: center; }
+  .rank-card { margin-top: 11px; padding: 14px; border-radius: 16px; background-color: #FFFFFF; }
+  .category-level-switch { flex-direction: row; padding: 3px; margin-top: 10px; border-radius: 10px; background-color: #F0F0F6; }
+  .category-level-item { flex: 1; height: 26px; border-radius: 7px; align-items: center; justify-content: center; }
   .category-level-item.active { background-color: #FFFFFF; }
   .category-level-text { color: #9295A5; font-size: 11px; }
   .category-level-text.active { color: #5D55D8; font-weight: 600; }
-  .rank-list { margin-top: 6px; }
-  .rank-item { margin-top: 16px; }
+  .rank-list { margin-top: 4px; }
+  .rank-item { margin-top: 12px; }
   .rank-top { flex-direction: row; justify-content: space-between; align-items: center; }
   .rank-name-wrap { flex-direction: row; align-items: center; flex: 1; }
-  .rank-index { width: 20px; color: #AFB1BE; font-size: 11px; }
-  .rank-dot { width: 9px; height: 9px; border-radius: 5px; margin-right: 8px; }
-  .rank-name { color: #4C4E61; font-size: 13px; }
+  .rank-index { width: 18px; color: #AFB1BE; font-size: 11px; }
+  .rank-dot { width: 8px; height: 8px; border-radius: 4px; margin-right: 7px; }
+  .rank-name { color: #4C4E61; font-size: 12px; }
   .rank-amount-wrap { flex-direction: row; align-items: center; }
-  .rank-amount { color: #343548; font-size: 13px; font-weight: 500; }
-  .rank-percent { width: 48px; text-align: right; color: #9295A5; font-size: 11px; }
-  .rank-track { height: 5px; margin: 9px 0 0 20px; border-radius: 3px; background-color: #F0F0F5; overflow: hidden; }
-  .rank-value { height: 5px; border-radius: 3px; }
-  .rank-empty { padding: 32px 0 18px 0; align-items: center; }
+  .rank-amount { color: #343548; font-size: 12px; font-weight: 500; }
+  .rank-percent { width: 44px; text-align: right; color: #9295A5; font-size: 10px; }
+  .rank-track { height: 4px; margin: 7px 0 0 18px; border-radius: 2px; background-color: #F0F0F5; overflow: hidden; }
+  .rank-value { height: 4px; border-radius: 2px; }
+  .rank-empty { padding: 26px 0 14px 0; align-items: center; }
   .rank-empty-text { color: #A0A2B0; font-size: 12px; }
-  .insight-card { padding: 16px 17px; margin-top: 13px; border-radius: 18px; background-color: #EEECFF; }
+  .insight-card { padding: 13px 14px; margin-top: 11px; border-radius: 15px; background-color: #EEECFF; }
   .insight-label { color: #6C63D9; font-size: 11px; font-weight: 600; }
-  .insight-text { color: #57566C; font-size: 13px; line-height: 21px; margin-top: 6px; }
-  .detail-header { margin-top: 22px; }
+  .insight-text { color: #57566C; font-size: 12px; line-height: 19px; margin-top: 5px; }
+  .detail-header { margin-top: 18px; }
   .detail-title-wrap { flex-direction: row; align-items: center; justify-content: space-between; }
-  .detail-title { color: #303143; font-size: 16px; font-weight: 600; }
-  .detail-count { color: #A0A2B0; font-size: 11px; }
-  .detail-search { height: 38px; flex-direction: row; align-items: center; padding: 0 12px; margin-top: 10px; border-radius: 12px; background-color: #FFFFFF; }
-  .detail-search-icon { color: #9295A5; font-size: 19px; margin-right: 7px; }
-  .detail-search-input { flex: 1; height: 38px; color: #333448; font-size: 12px; }
+  .detail-title { color: #303143; font-size: 15px; font-weight: 600; }
+  .detail-count { color: #A0A2B0; font-size: 10px; }
+  .detail-search { height: 34px; flex-direction: row; align-items: center; padding: 0 11px; margin-top: 8px; border-radius: 11px; background-color: #FFFFFF; }
+  .detail-search-icon { color: #9295A5; font-size: 17px; margin-right: 6px; }
+  .detail-search-input { flex: 1; height: 34px; color: #333448; font-size: 12px; }
   .detail-search-placeholder { color: #AFB1BE; }
-  .detail-search-clear { width: 24px; text-align: center; color: #9295A5; font-size: 18px; }
-  .groups { padding-bottom: 100px; }
-  .day-group { margin-top: 10px; }
-  .day-header { flex-direction: row; align-items: center; justify-content: space-between; padding: 0 3px 8px 3px; }
-  .day-title { color: #686B7D; font-size: 12px; font-weight: 500; }
-  .day-total { color: #9295A5; font-size: 11px; }
-  .record-card { border-radius: 18px; overflow: hidden; background-color: #FFFFFF; }
-  .detail-empty { padding: 35px 0 20px 0; align-items: center; }
+  .detail-search-clear { width: 22px; text-align: center; color: #9295A5; font-size: 16px; }
+  .detail-empty { padding: 28px 0 16px 0; align-items: center; }
   .detail-empty-text { color: #A0A2B0; font-size: 12px; }
-  .add-button { position: absolute; right: 20px; bottom: calc(20px + var(--uni-safe-area-inset-bottom)); width: 54px; height: 54px; line-height: 54px; padding: 0; border-radius: 19px; background-color: #6C63FF; box-shadow: 0 8px 20px #6C63FF45; }
+  .add-button { position: absolute; right: 18px; bottom: calc(18px + var(--uni-safe-area-inset-bottom)); width: 52px; height: 52px; line-height: 52px; padding: 0; border-radius: 17px; background-color: #6C63FF; box-shadow: 0 8px 20px #6C63FF45; }
   .add-button-active { background-color: #584FD8; }
-  .add-button-text { color: #FFFFFF; font-size: 28px; line-height: 54px; font-weight: 300; }
+  .add-button-text { color: #FFFFFF; font-size: 26px; line-height: 52px; font-weight: 300; }
 </style>

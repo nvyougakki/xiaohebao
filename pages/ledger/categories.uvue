@@ -347,36 +347,36 @@
 <style>
   page { background-color: #F6F7FB; }
   .scroll { flex: 1; background-color: #F6F7FB; }
-  .page { padding: 14px 16px 35px 16px; }
-  .type-tabs { flex-direction: row; padding: 4px; border-radius: 13px; background-color: #E9EAF1; }
-  .type-tab { flex: 1; height: 36px; border-radius: 10px; align-items: center; justify-content: center; }
+  .page { padding: 12px 14px 30px 14px; }
+  .type-tabs { flex-direction: row; padding: 3px; border-radius: 12px; background-color: #E9EAF1; }
+  .type-tab { flex: 1; height: 32px; border-radius: 9px; align-items: center; justify-content: center; }
   .type-tab.active { background-color: #FFFFFF; }
   .type-text { color: #858797; font-size: 13px; }
   .type-text.active { color: #5D55D8; font-weight: 600; }
-  .add-card { padding: 18px; margin-top: 14px; border-radius: 20px; background-color: #FFFFFF; }
+  .add-card { padding: 15px; margin-top: 12px; border-radius: 16px; background-color: #FFFFFF; }
   .card-heading { flex-direction: row; align-items: center; justify-content: space-between; }
-  .card-title { color: #303143; font-size: 15px; font-weight: 600; }
-  .import-button { padding: 6px 12px; border-radius: 10px; background-color: #EFEEFF; color: #625BD0; font-size: 11px; }
-  .input-row { height: 52px; flex-direction: row; align-items: center; margin-top: 12px; }
-  .name-preview { width: 42px; height: 42px; border-radius: 14px; align-items: center; justify-content: center; }
-  .name-preview-text { font-size: 17px; font-weight: 600; }
-  .name-input { flex: 1; height: 44px; margin-left: 10px; padding: 0 12px; border-radius: 12px; background-color: #F6F6FA; color: #343548; font-size: 13px; }
+  .card-title { color: #303143; font-size: 14px; font-weight: 600; }
+  .import-button { padding: 5px 10px; border-radius: 9px; background-color: #EFEEFF; color: #625BD0; font-size: 11px; }
+  .input-row { height: 46px; flex-direction: row; align-items: center; margin-top: 10px; }
+  .name-preview { width: 38px; height: 38px; border-radius: 12px; align-items: center; justify-content: center; }
+  .name-preview-text { font-size: 16px; font-weight: 600; }
+  .name-input { flex: 1; height: 38px; margin-left: 9px; padding: 0 11px; border-radius: 11px; background-color: #F6F6FA; color: #343548; font-size: 13px; }
   .name-placeholder { color: #AFB1BE; }
-  .parent-row { flex-direction: row; align-items: center; justify-content: space-between; margin-top: 12px; padding: 12px 14px; border-radius: 12px; background-color: #F6F6FA; }
+  .parent-row { flex-direction: row; align-items: center; justify-content: space-between; margin-top: 10px; padding: 10px 12px; border-radius: 11px; background-color: #F6F6FA; }
   .parent-label { color: #858797; font-size: 12px; }
   .parent-value { flex-direction: row; align-items: center; }
   .parent-text { color: #3A3B4D; font-size: 12px; }
-  .parent-arrow { color: #AFB1BE; font-size: 18px; margin-left: 8px; }
-  .color-row { flex-direction: row; align-items: center; margin-top: 14px; }
-  .color-option { width: 24px; height: 24px; margin-left: 11px; border-radius: 12px; align-items: center; justify-content: center; }
-  .color-check { color: #FFFFFF; font-size: 12px; font-weight: 600; }
-  .add-button { height: 44px; line-height: 44px; padding: 0; margin-top: 16px; border-radius: 13px; background-color: #6C63FF; }
+  .parent-arrow { color: #AFB1BE; font-size: 16px; margin-left: 7px; }
+  .color-row { flex-direction: row; align-items: center; margin-top: 12px; }
+  .color-option { width: 22px; height: 22px; margin-left: 10px; border-radius: 11px; align-items: center; justify-content: center; }
+  .color-check { color: #FFFFFF; font-size: 11px; font-weight: 600; }
+  .add-button { height: 40px; line-height: 40px; padding: 0; margin-top: 14px; border-radius: 12px; background-color: #6C63FF; }
   .add-button-active { background-color: #584FD8; }
-  .add-button-text { color: #FFFFFF; font-size: 14px; font-weight: 600; line-height: 44px; }
-  .list-header { flex-direction: row; align-items: center; justify-content: space-between; margin: 22px 2px 10px 2px; }
-  .list-title { color: #303143; font-size: 16px; font-weight: 600; }
-  .list-caption { color: #A0A2B0; font-size: 11px; }
-  .category-list { border-radius: 18px; overflow: hidden; background-color: #FFFFFF; }
+  .add-button-text { color: #FFFFFF; font-size: 13px; font-weight: 600; line-height: 40px; }
+  .list-header { flex-direction: row; align-items: center; justify-content: space-between; margin: 18px 2px 8px 2px; }
+  .list-title { color: #303143; font-size: 15px; font-weight: 600; }
+  .list-caption { color: #A0A2B0; font-size: 10px; }
+  .category-list { border-radius: 16px; overflow: hidden; background-color: #FFFFFF; }
   .swipe-box { position: relative; overflow: hidden; }
   .swipe-content { position: relative; z-index: 1; transition-property: transform; transition-timing-function: ease; }
   .swipe-actions { position: absolute; top: 0; right: 0; bottom: 0; width: 144px; flex-direction: row; }
@@ -384,24 +384,24 @@
   .edit-action { background-color: #625BD0; }
   .delete-action { background-color: #EF6A75; }
   .swipe-action-text { color: #FFFFFF; font-size: 13px; }
-  .root-row { min-height: 66px; flex-direction: row; align-items: center; padding: 10px 16px 10px 46px; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #F3F3F7; background-color: #FFFFFF; }
+  .root-row { min-height: 58px; flex-direction: row; align-items: center; padding: 8px 14px 8px 46px; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #F3F3F7; background-color: #FFFFFF; }
   .row-active { background-color: #F8F7FF; }
   .drag-handle { width: 38px; align-items: center; justify-content: center; }
-  .root-drag-handle { height: 66px; margin-top: 10px; }
-  .child-drag-handle { height: 44px; }
-  .drag-handle-text { color: #B6B8C5; font-size: 22px; font-weight: 600; }
-  .category-icon { width: 40px; height: 40px; border-radius: 13px; align-items: center; justify-content: center; }
-  .category-icon-text { font-size: 16px; font-weight: 600; }
-  .category-copy { flex: 1; margin-left: 12px; }
-  .category-name { color: #3D3E50; font-size: 14px; }
-  .category-tag { color: #AFB1BE; font-size: 10px; margin-top: 4px; }
-  .expand-arrow { width: 22px; text-align: right; color: #AFB1BE; font-size: 14px; }
-  .child-list { padding: 2px 16px 10px 16px; background-color: #FAFAFE; }
-  .child-row { min-height: 44px; flex-direction: row; align-items: center; padding-left: 38px; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #F3F3F7; background-color: #FAFAFE; }
-  .child-dot { width: 7px; height: 7px; border-radius: 4px; margin-right: 10px; }
+  .root-drag-handle { height: 58px; margin-top: 8px; }
+  .child-drag-handle { height: 40px; }
+  .drag-handle-text { color: #B6B8C5; font-size: 20px; font-weight: 600; }
+  .category-icon { width: 36px; height: 36px; border-radius: 11px; align-items: center; justify-content: center; }
+  .category-icon-text { font-size: 15px; font-weight: 600; }
+  .category-copy { flex: 1; margin-left: 11px; }
+  .category-name { color: #3D3E50; font-size: 13px; }
+  .category-tag { color: #AFB1BE; font-size: 10px; margin-top: 3px; }
+  .expand-arrow { width: 20px; text-align: right; color: #AFB1BE; font-size: 13px; }
+  .child-list { padding: 2px 14px 8px 14px; background-color: #FAFAFE; }
+  .child-row { min-height: 40px; flex-direction: row; align-items: center; padding-left: 38px; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #F3F3F7; background-color: #FAFAFE; }
+  .child-dot { width: 6px; height: 6px; border-radius: 3px; margin-right: 9px; }
   .child-name { flex: 1; color: #55576B; font-size: 13px; }
-  .child-empty { padding: 14px 0; }
+  .child-empty { padding: 12px 0; }
   .child-empty-text { color: #AFB1BE; font-size: 11px; }
-  .note-card { padding: 15px 17px; margin-top: 14px; border-radius: 15px; background-color: #EEECFF; }
-  .note-text { color: #77758C; font-size: 11px; line-height: 19px; }
+  .note-card { padding: 13px 15px; margin-top: 12px; border-radius: 14px; background-color: #EEECFF; }
+  .note-text { color: #77758C; font-size: 11px; line-height: 18px; }
 </style>

@@ -12,6 +12,8 @@ export interface LedgerRecord {
   accountId: number
   occurredAt: string
   createdAt: number
+  // 报销状态：0 普通记录，1 待报销支出，2 已报销支出/报销入账（均不计入收支统计）
+  reimburseStatus: number
 }
 
 export interface Category {
@@ -302,6 +304,8 @@ export function summarize(records: LedgerRecord[]): MonthSummary {
   const summary: MonthSummary = { expense: 0, income: 0, count: records.length }
   for (let i = 0; i < records.length; i++) {
     const item = records[i]
+    // 待报销/已报销相关记录不计入收支统计
+    if (item.reimburseStatus != 0) continue
     if (item.type == 'expense') {
       summary.expense += item.amount
     } else {

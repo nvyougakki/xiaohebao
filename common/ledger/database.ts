@@ -215,6 +215,16 @@ async function openDatabase(): Promise<void> {
     // 字段已存在，忽略
   }
   try {
+    database.exec('ALTER TABLE ledger_records ADD COLUMN reimburse_status INTEGER NOT NULL DEFAULT 0')
+  } catch (error) {
+    // 字段已存在，忽略
+  }
+  try {
+    database.exec('ALTER TABLE ledger_records ADD COLUMN reimburse_ref_id INTEGER NOT NULL DEFAULT 0')
+  } catch (error) {
+    // 字段已存在，忽略
+  }
+  try {
     database.exec('ALTER TABLE ledger_categories ADD COLUMN parent_id INTEGER NOT NULL DEFAULT 0')
   } catch (error) {
     // 字段已存在，忽略
@@ -509,20 +519,42 @@ export async function switchDatabaseFile(filePath: string): Promise<string> {
   return backupPath
 }
 
+// 列出存储目录下所有 db 文件：当前目录（正在使用的库）、databases（导入）、backups（备份）
 export function listDatabaseFiles(): string[] {
   const result: string[] = []
-  try {
-    const names = uni.getFileSystemManager().readdirSync(getDatabasesDir())
-    if (names == null) return result
-    for (let i = 0; i < names.length; i++) {
-      const name = names[i] as string
-      if (name.toLowerCase().endsWith('.db')) result.push(`${getDatabasesDir()}/${name}`)
+  const dirs = [getDatabaseDir(), getDatabasesDir(), getBackupDir()]
+  const fs = uni.getFileSystemManager()
+  for (let d = 0; d < dirs.length; d++) {
+    const dir = dirs[d]
+    try {
+      const names = fs.readdirSync(dir)
+      if (names == null) continue
+      for (let i = 0; i < names.length; i++) {
+        const name = names[i] as string
+        if (!name.toLowerCase().endsWith('.db')) continue
+        const path = `${dir}/${name}`
+        if (result.indexOf(path) < 0) result.push(path)
+      }
+    } catch (error) {
+      // 目录还不存在
     }
-  } catch (error) {
-    // 目录还不存在
   }
   result.sort((a: string, b: string): number => a < b ? 1 : (a > b ? -1 : 0))
+  // 正在使用的账单排在最前面
+  const activeIndex = result.indexOf(databasePath)
+  if (activeIndex > 0) {
+    result.splice(activeIndex, 1)
+    result.unshift(databasePath)
+  }
   return result
+}
+
+export function deleteDatabaseFile(filePath: string): void {
+  if (filePath == databasePath) {
+    throw new Error('使用中的账单不能删除')
+  }
+  uni.getFileSystemManager().unlinkSync(filePath)
+  appendSwitchLog(`删除账单文件 ${filePath}`)
 }
 
 export async function importCommonCategories(): Promise<void> {
@@ -542,7 +574,8 @@ function toRecord(row: any): LedgerRecord {
     account: `${row['account'] ?? ''}`,
     accountId: Number(row['account_id'] ?? 0),
     occurredAt: `${row['occurred_at']}`,
-    createdAt: Number(row['created_at'])
+    createdAt: Number(row['created_at']),
+    reimburseStatus: Number(row['reimburse_status'] ?? 0)
   }
 }
 
@@ -695,10 +728,10 @@ export async function setAccountBalance(id: number, newBalance: number, recordCh
     if (recordChange && diff != 0) {
       const type: RecordType = diff > 0 ? 'income' : 'expense'
       database.prepare(`INSERT INTO ledger_records
-        (type, amount, category, icon, color, note, account, account_id, occurred_at, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        (type, amount, category, icon, color, note, account, account_id, occurred_at, created_at, reimburse_status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
         .run(type, Math.abs(diff), ADJUST_CATEGORY, ADJUST_ICON, ADJUST_COLOR, '余额调整', account.name, account.id,
-          `${currentDate()} ${currentTime()}`, Date.now())
+          `${currentDate()} ${currentTime()}`, Date.now(), 0)
     }
     database.exec('COMMIT')
   } catch (error) {
@@ -717,17 +750,17 @@ export async function saveRecord(record: LedgerRecord): Promise<number> {
         changeBalance(old.accountId, old.account, -recordEffect(old))
       }
       database.prepare(`UPDATE ledger_records SET
-        type = ?, amount = ?, category = ?, icon = ?, color = ?, note = ?, account = ?, account_id = ?, occurred_at = ?
+        type = ?, amount = ?, category = ?, icon = ?, color = ?, note = ?, account = ?, account_id = ?, occurred_at = ?, reimburse_status = ?
         WHERE id = ?`)
-        .run(record.type, record.amount, record.category, record.icon, record.color, record.note, record.account, record.accountId, record.occurredAt, record.id)
+        .run(record.type, record.amount, record.category, record.icon, record.color, record.note, record.account, record.accountId, record.occurredAt, record.reimburseStatus, record.id)
       changeBalance(record.accountId, record.account, recordEffect(record))
       database.exec('COMMIT')
       return record.id
     }
     const result: any = database.prepare(`INSERT INTO ledger_records
-      (type, amount, category, icon, color, note, account, account_id, occurred_at, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(record.type, record.amount, record.category, record.icon, record.color, record.note, record.account, record.accountId, record.occurredAt, Date.now())
+      (type, amount, category, icon, color, note, account, account_id, occurred_at, created_at, reimburse_status)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(record.type, record.amount, record.category, record.icon, record.color, record.note, record.account, record.accountId, record.occurredAt, Date.now(), record.reimburseStatus)
     changeBalance(record.accountId, record.account, recordEffect(record))
     database.exec('COMMIT')
     return Number(result['lastInsertRowid'])
@@ -748,14 +781,69 @@ export async function deleteRecord(id: number): Promise<void> {
   try {
     const old = findRecordSync(id)
     if (old != null) {
+      database.prepare('DELETE FROM ledger_records WHERE id = ?').run(id)
+      // 级联删除这笔账单产生的报销入账记录，并还原收款账户余额
+      const linked = database.prepare('SELECT * FROM ledger_records WHERE reimburse_ref_id = ?').all(id) as Array<any>
+      for (let i = 0; i < linked.length; i++) {
+        const item = toRecord(linked[i])
+        changeBalance(item.accountId, item.account, -recordEffect(item))
+        database.prepare('DELETE FROM ledger_records WHERE id = ?').run(item.id)
+      }
+      // 待报销的支出本身也扣减过余额，删除时一并还原
       changeBalance(old.accountId, old.account, -recordEffect(old))
     }
-    database.prepare('DELETE FROM ledger_records WHERE id = ?').run(id)
     database.exec('COMMIT')
   } catch (error) {
     database.exec('ROLLBACK')
     throw error
   }
+}
+
+const REIMBURSE_CATEGORY = '报销入账'
+const REIMBURSE_ICON = '销'
+const REIMBURSE_COLOR = '#2D9B73'
+
+// 把待报销支出标记为已报销，并按选择的收款账户生成一笔报销入账（不计入收支统计）
+export async function markReimbursed(id: number, toAccountId: number, toAccountName: string): Promise<void> {
+  await initDatabase()
+  database.exec('BEGIN')
+  try {
+    const old = findRecordSync(id)
+    if (old == null || old.reimburseStatus != 1) throw new Error('该记录不是待报销账单')
+    database.prepare('UPDATE ledger_records SET reimburse_status = 2 WHERE id = ?').run(id)
+    const result: any = database.prepare(`INSERT INTO ledger_records
+      (type, amount, category, icon, color, note, account, account_id, occurred_at, created_at, reimburse_status, reimburse_ref_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run('income', old.amount, REIMBURSE_CATEGORY, REIMBURSE_ICON, REIMBURSE_COLOR,
+        old.note.length > 0 ? `报销到账：${old.note}` : '报销到账', toAccountName, toAccountId,
+        `${currentDate()} ${currentTime()}`, Date.now(), 2, id)
+    changeBalance(toAccountId, toAccountName, old.amount)
+    database.exec('COMMIT')
+  } catch (error) {
+    database.exec('ROLLBACK')
+    throw error
+  }
+}
+
+// 把待报销改回普通支出（重新计入统计，报销状态不影响账户余额）
+export async function cancelReimbursePending(id: number): Promise<void> {
+  await initDatabase()
+  database.exec('BEGIN')
+  try {
+    const old = findRecordSync(id)
+    if (old == null || old.reimburseStatus != 1) throw new Error('该记录不是待报销账单')
+    database.prepare('UPDATE ledger_records SET reimburse_status = 0 WHERE id = ?').run(id)
+    database.exec('COMMIT')
+  } catch (error) {
+    database.exec('ROLLBACK')
+    throw error
+  }
+}
+
+export async function getPendingReimburses(): Promise<LedgerRecord[]> {
+  await initDatabase()
+  const rows = database.prepare('SELECT * FROM ledger_records WHERE reimburse_status = 1 ORDER BY occurred_at DESC, id DESC').all() as Array<any>
+  return rows.map((row: any): LedgerRecord => toRecord(row))
 }
 
 export async function getMonthRecords(month: string): Promise<LedgerRecord[]> {

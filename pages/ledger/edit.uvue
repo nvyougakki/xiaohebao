@@ -71,6 +71,10 @@
         <input v-model="note" class="note-input" type="text" placeholder="写点什么（选填）" placeholder-class="note-placeholder" :maxlength="50" />
       </view>
       <view class="chips-row">
+        <view v-if="mode == 'expense' && (recordId == 0 || reimburseStatus != 2)" class="chip" :class="{ 'chip-reimburse': reimbursePending }" @click="toggleReimburse">
+          <text class="chip-text" :class="{ 'chip-reimburse-text': reimbursePending }">待报销</text>
+        </view>
+        <view v-if="recordId > 0 && mode == 'expense' && reimburseStatus == 2" class="chip chip-reimbursed"><text class="chip-reimbursed-text">已报销</text></view>
         <picker mode="multiSelector" :range="dateTimeRange" :value="dateTimeValue" @columnchange="changeDateTimeColumn" @change="changeDateTime">
           <view class="chip"><text class="chip-text">{{ occurredDate }} {{ occurredTime }}</text></view>
         </picker>
@@ -78,7 +82,6 @@
           <view class="chip"><text class="chip-text">{{ currentAccountLabel }}</text></view>
         </picker>
         <view v-if="mode != 'transfer'" class="chip chip-static"><text class="chip-text">{{ selectedCategoryName }}</text></view>
-        <view v-if="recordId > 0" class="chip chip-danger" @click="removeRecord"><text class="chip-danger-text">删除</text></view>
       </view>
       <ledger-keyboard :value="expression" @update="onExpressionUpdate" @done="save"></ledger-keyboard>
     </view>
@@ -97,12 +100,14 @@
 </template>
 
 <script setup lang="ts">
-  import { addCategory, deleteCategory, deleteRecord, getCategories, getLeafAccounts, getRecord, initDatabase, saveRecord, saveTransfer } from '@/common/ledger/database'
+  import { addCategory, deleteCategory, getCategories, getLeafAccounts, getRecord, initDatabase, saveRecord, saveTransfer } from '@/common/ledger/database'
   import { CATEGORY_COLORS, currentDate, currentTime, evaluateExpression, formatMoney } from '@/common/ledger/model'
   import type { Account, Category, LedgerRecord, RecordType, Transfer } from '@/common/ledger/model'
 
   const accounts = ref<Account[]>([])
   const recordId = ref(0)
+  // 快捷复制：从这个账单复制内容，但保存为一条新账单
+  const copyId = ref(0)
   const mode = ref<'expense' | 'income' | 'transfer'>('expense')
   const currentType = computed((): RecordType => mode.value == 'income' ? 'income' : 'expense')
   const fromIndex = ref(0)
@@ -129,6 +134,9 @@
   const presetAccountId = ref(0)
   const note = ref('')
   const isSaving = ref(false)
+  // 待报销：新记账可勾选；编辑时为已存在的报销状态（1 待报销，2 已报销）
+  const reimbursePending = ref(false)
+  const reimburseStatus = ref(0)
   const showCategoryEditor = ref(false)
   const categoryLevel = ref(0)
   const categoryParentId = ref(0)
@@ -219,8 +227,9 @@
       const income = await getCategories('income')
       categories.value = expense.concat(income)
       accounts.value = await getLeafAccounts()
-      if (recordId.value > 0) {
-        const record = await getRecord(recordId.value)
+      const sourceId = recordId.value > 0 ? recordId.value : copyId.value
+      if (sourceId > 0) {
+        const record = await getRecord(sourceId)
         if (record == null) {
           uni.showToast({ title: '记录不存在', icon: 'none' })
           finishPage()
@@ -228,10 +237,16 @@
         }
         mode.value = record.type
         expression.value = (record.amount / 100).toFixed(2)
-        occurredDate.value = record.occurredAt.substring(0, 10)
-        occurredTime.value = record.occurredAt.length >= 16 ? record.occurredAt.substring(11, 16) : currentTime()
+        if (recordId.value > 0) {
+          occurredDate.value = record.occurredAt.substring(0, 10)
+          occurredTime.value = record.occurredAt.length >= 16 ? record.occurredAt.substring(11, 16) : currentTime()
+        }
         syncDateTimePicker()
         note.value = record.note
+        if (recordId.value > 0) {
+          reimburseStatus.value = record.reimburseStatus
+        }
+        reimbursePending.value = record.reimburseStatus == 1
         let accountFound = false
         for (let i = 0; i < accounts.value.length; i++) {
           const item = accounts.value[i]
@@ -255,7 +270,7 @@
           selectedRootId.value = found.parentId == 0 ? found.id : found.parentId
           selectedCategoryId.value = found.id
         }
-        uni.setNavigationBarTitle({ title: '编辑账单' })
+        uni.setNavigationBarTitle({ title: recordId.value > 0 ? '编辑账单' : '复制账单' })
       } else {
         if (presetAccountId.value > 0) {
           for (let i = 0; i < accounts.value.length; i++) {
@@ -396,9 +411,14 @@
     })
   }
 
+  function toggleReimburse(): void {
+    reimbursePending.value = !reimbursePending.value
+  }
+
   function changeType(type: 'expense' | 'income' | 'transfer'): void {
     if (mode.value == type) return
     mode.value = type
+    reimbursePending.value = false
     if (type == 'transfer') {
       if (fromIndex.value >= accounts.value.length) fromIndex.value = 0
       if (toIndex.value >= accounts.value.length || toIndex.value == fromIndex.value) {
@@ -515,10 +535,13 @@
         account: account.name,
         accountId: account.id,
         occurredAt: `${occurredDate.value} ${occurredTime.value}`,
-        createdAt: Date.now()
+        createdAt: Date.now(),
+        // 待报销支出不计入支出统计；已报销的记录保持原状态
+        reimburseStatus: mode.value == 'expense' ? (reimburseStatus.value == 2 ? 2 : (reimbursePending.value ? 1 : 0)) : 0
       }
       await saveRecord(record)
-      uni.showToast({ title: recordId.value > 0 ? '修改已保存' : '记账成功', icon: 'success' })
+      const message = recordId.value > 0 ? '修改已保存' : (record.reimburseStatus == 1 ? '已记为待报销' : '记账成功')
+      uni.showToast({ title: message, icon: 'success' })
       setTimeout(() => finishPage(), 350)
     } catch (error) {
       console.error('保存账单失败', error)
@@ -572,25 +595,6 @@
     }
   }
 
-  function removeRecord(): void {
-    uni.showModal({
-      title: '删除账单',
-      content: '删除后无法恢复，确定删除这条记录吗？',
-      confirmColor: '#EF6A75',
-      success: async (result) => {
-        if (!result.confirm) return
-        try {
-          await deleteRecord(recordId.value)
-          uni.showToast({ title: '已删除', icon: 'success' })
-          setTimeout(() => finishPage(), 250)
-        } catch (error) {
-          console.error('删除账单失败', error)
-          uni.showToast({ title: '删除失败，请重试', icon: 'none' })
-        }
-      }
-    })
-  }
-
   function finishPage(): void {
     uni.navigateBack({ fail: () => uni.switchTab({ url: '/pages/ledger/home' }) })
   }
@@ -598,6 +602,8 @@
   onLoad((options: OnLoadOptions) => {
     const id = options['id']
     if (id != null) recordId.value = Number(id)
+    const copy = options['copyId']
+    if (copy != null) copyId.value = Number(copy)
     const date = options['date']
     if (date != null && date.length == 10) occurredDate.value = date
     const accountId = options['accountId']
@@ -610,65 +616,67 @@
 <style>
   page { background-color: #F6F7FB; }
   .root { flex: 1; flex-direction: column; background-color: #F6F7FB; }
-  .header { padding: 12px 16px 0 16px; background-color: #F6F7FB; }
+  .header { padding: 10px 14px 0 14px; background-color: #F6F7FB; }
   .scroll { flex: 1; background-color: #F6F7FB; }
-  .page { padding: 12px 16px 10px 16px; }
-  .type-switch { flex-direction: row; padding: 4px; border-radius: 14px; background-color: #E9EAF1; }
-  .type-option { flex: 1; height: 38px; align-items: center; justify-content: center; border-radius: 11px; }
+  .page { padding: 10px 14px 8px 14px; }
+  .type-switch { flex-direction: row; padding: 3px; border-radius: 13px; background-color: #E9EAF1; }
+  .type-option { flex: 1; height: 34px; align-items: center; justify-content: center; border-radius: 10px; }
   .type-option.active { background-color: #FFFFFF; }
-  .type-text { color: #858797; font-size: 14px; }
+  .type-text { color: #858797; font-size: 13px; }
   .type-text.active { color: #5D55D8; font-weight: 600; }
-  .amount-card { padding: 16px 20px; margin-top: 12px; border-radius: 20px; background-color: #FFFFFF; }
-  .amount-label { color: #9295A5; font-size: 12px; }
-  .amount-row { flex-direction: row; align-items: center; margin-top: 6px; }
-  .amount-currency { color: #2C2D3E; font-size: 26px; font-weight: 500; margin-right: 9px; }
-  .amount-value { flex: 1; color: #262738; font-size: 36px; font-weight: 600; }
+  .amount-card { padding: 14px 16px; margin-top: 10px; border-radius: 16px; background-color: #FFFFFF; }
+  .amount-label { color: #9295A5; font-size: 11px; }
+  .amount-row { flex-direction: row; align-items: center; margin-top: 4px; }
+  .amount-currency { color: #2C2D3E; font-size: 24px; font-weight: 500; margin-right: 8px; }
+  .amount-value { flex: 1; color: #262738; font-size: 32px; font-weight: 600; }
   .amount-value.empty { color: #D4D5DD; }
-  .amount-preview { color: #6C63FF; font-size: 13px; margin-top: 6px; }
-  .form-card { margin-top: 0; padding: 18px; border-radius: 20px; background-color: #FFFFFF; }
+  .amount-preview { color: #6C63FF; font-size: 12px; margin-top: 4px; }
+  .form-card { margin-top: 0; padding: 15px; border-radius: 16px; background-color: #FFFFFF; }
   .card-heading { flex-direction: row; align-items: center; justify-content: space-between; }
-  .card-title { color: #323346; font-size: 15px; font-weight: 600; }
-  .category-count { color: #A0A2B0; font-size: 11px; }
-  .root-scroll { width: 100%; flex-direction: row; margin-top: 12px; }
+  .card-title { color: #323346; font-size: 14px; font-weight: 600; }
+  .category-count { color: #A0A2B0; font-size: 10px; }
+  .root-scroll { width: 100%; flex-direction: row; margin-top: 10px; }
   .root-row { flex-direction: row; align-self: flex-start; padding: 2px 0; }
-  .root-chip { flex-shrink: 0; padding: 7px 14px; margin-right: 8px; border-radius: 12px; background-color: #F4F4F9; }
+  .root-chip { flex-shrink: 0; padding: 6px 12px; margin-right: 7px; border-radius: 11px; background-color: #F4F4F9; }
   .root-chip.active { background-color: #6C63FF; }
   .root-chip-text { color: #70738A; font-size: 12px; }
   .root-chip-text.active { color: #FFFFFF; font-weight: 600; }
   .root-chip-add { background-color: #EFEEFF; }
   .root-chip-add-active { background-color: #E3E0FF; }
   .root-chip-add-text { color: #625BD0; font-size: 12px; font-weight: 600; }
-  .category-grid { flex-direction: row; flex-wrap: wrap; margin-top: 4px; }
-  .category-item { width: 20%; align-items: center; padding: 8px 0; }
-  .category-icon { width: 38px; height: 38px; border-radius: 12px; align-items: center; justify-content: center; }
-  .category-icon-text { font-size: 14px; font-weight: 600; }
-  .category-name { color: #777A8D; font-size: 10px; margin-top: 5px; }
+  .category-grid { flex-direction: row; flex-wrap: wrap; margin-top: 2px; }
+  .category-item { width: 20%; align-items: center; padding: 6px 0; }
+  .category-icon { width: 36px; height: 36px; border-radius: 11px; align-items: center; justify-content: center; }
+  .category-icon-text { font-size: 13px; font-weight: 600; }
+  .category-name { color: #777A8D; font-size: 10px; margin-top: 4px; }
   .category-name.selected { color: #5048C9; font-weight: 600; }
   .category-icon-add { border-width: 1px; border-style: dashed; border-color: #B9B5E7; background-color: #F8F7FF; }
-  .category-add-icon { color: #6C63FF; font-size: 20px; }
+  .category-add-icon { color: #6C63FF; font-size: 18px; }
   .category-add-active { background-color: #F8F7FF; }
-  .category-empty { padding: 22px 0; align-items: center; }
+  .category-empty { padding: 18px 0; align-items: center; }
   .category-empty-text { color: #9295A5; font-size: 12px; }
-  .transfer-card { padding: 18px; }
+  .transfer-card { padding: 15px; }
   .transfer-line { flex-direction: row; align-items: center; }
   .transfer-side { flex: 1; }
   .transfer-label { color: #9295A5; font-size: 11px; }
-  .transfer-account { flex-direction: row; align-items: center; margin-top: 6px; padding: 10px 12px; border-radius: 12px; background-color: #F6F6FA; }
-  .transfer-account-text { flex: 1; color: #303143; font-size: 14px; font-weight: 500; }
-  .transfer-arrow { color: #AFB1BE; font-size: 18px; }
-  .transfer-icon { color: #6C63FF; font-size: 18px; padding: 0 10px; }
-  .transfer-tip { color: #AFB1BE; font-size: 10px; margin-top: 12px; }
-  .panel { background-color: #FFFFFF; padding-top: 8px; border-top-left-radius: 18px; border-top-right-radius: 18px; }
-  .note-row { flex-direction: row; align-items: center; padding: 0 16px 8px 16px; }
-  .note-label { width: 40px; color: #8B8D9E; font-size: 13px; }
-  .note-input { flex: 1; height: 36px; color: #303143; font-size: 14px; }
+  .transfer-account { flex-direction: row; align-items: center; margin-top: 5px; padding: 9px 11px; border-radius: 11px; background-color: #F6F6FA; }
+  .transfer-account-text { flex: 1; color: #303143; font-size: 13px; font-weight: 500; }
+  .transfer-arrow { color: #AFB1BE; font-size: 16px; }
+  .transfer-icon { color: #6C63FF; font-size: 17px; padding: 0 9px; }
+  .transfer-tip { color: #AFB1BE; font-size: 10px; margin-top: 10px; }
+  .panel { background-color: #FFFFFF; padding-top: 6px; border-top-left-radius: 16px; border-top-right-radius: 16px; }
+  .note-row { flex-direction: row; align-items: center; padding: 0 14px 6px 14px; }
+  .note-label { width: 38px; color: #8B8D9E; font-size: 12px; }
+  .note-input { flex: 1; height: 32px; color: #303143; font-size: 13px; }
   .note-placeholder { color: #B3B5C0; }
-  .chips-row { flex-direction: row; flex-wrap: wrap; padding: 0 16px 2px 16px; }
-  .chip { padding: 6px 12px; margin-right: 8px; margin-bottom: 6px; border-radius: 20px; background-color: #F4F4F9; }
+  .chips-row { flex-direction: row; flex-wrap: wrap; padding: 0 14px 2px 14px; }
+  .chip { padding: 5px 11px; margin-right: 7px; margin-bottom: 5px; border-radius: 18px; background-color: #F4F4F9; }
   .chip-static { background-color: #EFEEFF; }
   .chip-text { color: #55576B; font-size: 12px; }
-  .chip-danger { background-color: #FDEEEF; }
-  .chip-danger-text { color: #E3616C; font-size: 12px; }
+  .chip-reimburse { background-color: #FFF3E2; }
+  .chip-reimburse-text { color: #D98A1F; font-size: 12px; font-weight: 600; }
+  .chip-reimbursed { background-color: #E4F5EC; }
+  .chip-reimbursed-text { color: #2D9B73; font-size: 12px; font-weight: 600; }
   .category-mask { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: #00000055; z-index: 20; }
   .category-sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 21; padding: 20px 18px calc(20px + var(--uni-safe-area-inset-bottom)) 18px; border-top-left-radius: 24px; border-top-right-radius: 24px; background-color: #FFFFFF; }
   .category-sheet-head { flex-direction: row; align-items: center; justify-content: space-between; }
