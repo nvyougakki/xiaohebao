@@ -97,6 +97,7 @@
   import { addCategory, deleteCategory, getCategories, getLeafAccounts, getRecord, initDatabase, saveRecord, saveTransfer } from '@/common/ledger/database'
   import { CATEGORY_COLORS, currentDate, currentTime, evaluateExpression, formatMoney } from '@/common/ledger/model'
   import type { Account, Category, LedgerRecord, RecordType, Transfer } from '@/common/ledger/model'
+  import { syncNativeTheme } from '@/common/theme'
 
   const accounts = ref<Account[]>([])
   const recordId = ref(0)
@@ -526,6 +527,7 @@
   }
 
   onLoad((options: OnLoadOptions) => {
+    syncNativeTheme()
     const id = options['id']
     if (id != null) recordId.value = Number(id)
     const copy = options['copyId']
@@ -542,81 +544,81 @@
 </script>
 
 <style>
-  page { background-color: #F6F7FB; }
-  .root { flex: 1; flex-direction: column; background-color: #F6F7FB; }
-  .header { padding: 10px 14px 0 14px; background-color: #F6F7FB; }
-  .scroll { flex: 1; background-color: #F6F7FB; }
+  page { background-color: var(--background-color, #F6F7FB); }
+  .root { flex: 1; flex-direction: column; background-color: var(--background-color, #F6F7FB); }
+  .header { padding: 10px 14px 0 14px; background-color: var(--background-color, #F6F7FB); }
+  .scroll { flex: 1; background-color: var(--background-color, #F6F7FB); }
   .page { padding: 10px 14px 8px 14px; }
-  .type-switch { flex-direction: row; padding: 3px; border-radius: 13px; background-color: #E9EAF1; }
+  .type-switch { flex-direction: row; padding: 3px; border-radius: 13px; background-color: var(--active-background-color, #F4F4F9); }
   .type-option { flex: 1; height: 34px; align-items: center; justify-content: center; border-radius: 10px; }
-  .type-option.active { background-color: #FFFFFF; }
-  .type-text { color: #858797; font-size: 13px; }
-  .type-text.active { color: #5D55D8; font-weight: 600; }
-  .amount-card { padding: 14px 16px; margin-top: 10px; border-radius: 16px; background-color: #FFFFFF; }
-  .amount-label { color: #9295A5; font-size: 11px; }
+  .type-option.active { background-color: var(--list-background-color, #FFFFFF); }
+  .type-text { color: var(--active-color, #A0A0A0); font-size: 13px; }
+  .type-text.active { color: var(--app-primary-color, #6C63FF); font-weight: 600; }
+  .amount-card { padding: 14px 16px; margin-top: 10px; border-radius: 16px; background-color: var(--list-background-color, #FFFFFF); }
+  .amount-label { color: var(--active-color, #A0A0A0); font-size: 11px; }
   .amount-row { flex-direction: row; align-items: center; margin-top: 4px; }
-  .amount-currency { color: #2C2D3E; font-size: 24px; font-weight: 500; margin-right: 8px; }
-  .amount-value { flex: 1; color: #262738; font-size: 32px; font-weight: 600; }
-  .amount-value.empty { color: #D4D5DD; }
-  .amount-preview { color: #6C63FF; font-size: 12px; margin-top: 4px; }
-  .form-card { margin-top: 0; padding: 15px; border-radius: 16px; background-color: #FFFFFF; }
+  .amount-currency { color: var(--text-color, #333333); font-size: 24px; font-weight: 500; margin-right: 8px; }
+  .amount-value { flex: 1; color: var(--text-color, #333333); font-size: 32px; font-weight: 600; }
+  .amount-value.empty { color: var(--active-color, #A0A0A0); }
+  .amount-preview { color: var(--app-primary-color, #6C63FF); font-size: 12px; margin-top: 4px; }
+  .form-card { margin-top: 0; padding: 15px; border-radius: 16px; background-color: var(--list-background-color, #FFFFFF); }
   .card-heading { flex-direction: row; align-items: center; justify-content: space-between; }
-  .card-title { color: #323346; font-size: 14px; font-weight: 600; }
-  .category-count { color: #A0A2B0; font-size: 10px; }
+  .card-title { color: var(--text-color, #333333); font-size: 14px; font-weight: 600; }
+  .category-count { color: var(--active-color, #A0A0A0); font-size: 10px; }
   .root-scroll { width: 100%; flex-direction: row; margin-top: 10px; }
   .root-row { flex-direction: row; align-self: flex-start; padding: 2px 0; }
-  .root-chip { flex-shrink: 0; padding: 6px 12px; margin-right: 7px; border-radius: 11px; background-color: #F4F4F9; }
-  .root-chip.active { background-color: #6C63FF; }
-  .root-chip-text { color: #70738A; font-size: 12px; }
+  .root-chip { flex-shrink: 0; padding: 6px 12px; margin-right: 7px; border-radius: 11px; background-color: var(--active-background-color, #F4F4F9); }
+  .root-chip.active { background-color: var(--app-primary-color, #6C63FF); }
+  .root-chip-text { color: var(--active-color, #A0A0A0); font-size: 12px; }
   .root-chip-text.active { color: #FFFFFF; font-weight: 600; }
-  .root-chip-add { background-color: #EFEEFF; }
-  .root-chip-add-active { background-color: #E3E0FF; }
-  .root-chip-add-text { color: #625BD0; font-size: 12px; font-weight: 600; }
+  .root-chip-add { background-color: var(--app-primary-soft-color, #EFEEFF); }
+  .root-chip-add-active { background-color: var(--app-primary-soft-color, #EFEEFF); }
+  .root-chip-add-text { color: var(--app-primary-color, #6C63FF); font-size: 12px; font-weight: 600; }
   .category-grid { flex-direction: row; flex-wrap: wrap; margin-top: 2px; }
   .category-item { width: 20%; align-items: center; padding: 6px 0; }
   .category-icon { width: 36px; height: 36px; border-radius: 11px; align-items: center; justify-content: center; }
   .category-icon-text { font-size: 13px; font-weight: 600; }
-  .category-name { color: #777A8D; font-size: 10px; margin-top: 4px; }
-  .category-name.selected { color: #5048C9; font-weight: 600; }
-  .category-icon-add { border-width: 1px; border-style: dashed; border-color: #B9B5E7; background-color: #F8F7FF; }
-  .category-add-icon { color: #6C63FF; font-size: 18px; }
-  .category-add-active { background-color: #F8F7FF; }
+  .category-name { color: var(--active-color, #A0A0A0); font-size: 10px; margin-top: 4px; }
+  .category-name.selected { color: var(--app-primary-color, #6C63FF); font-weight: 600; }
+  .category-icon-add { border-width: 1px; border-style: dashed; border-color: var(--border-color, rgba(0, 0, 0, .06)); background-color: var(--app-primary-soft-color, #EFEEFF); }
+  .category-add-icon { color: var(--app-primary-color, #6C63FF); font-size: 18px; }
+  .category-add-active { background-color: var(--app-primary-soft-color, #EFEEFF); }
   .category-empty { padding: 18px 0; align-items: center; }
-  .category-empty-text { color: #9295A5; font-size: 12px; }
+  .category-empty-text { color: var(--active-color, #A0A0A0); font-size: 12px; }
   .transfer-card { padding: 15px; }
   .transfer-line { flex-direction: row; align-items: center; }
   .transfer-side { flex: 1; }
-  .transfer-label { color: #9295A5; font-size: 11px; }
+  .transfer-label { color: var(--active-color, #A0A0A0); font-size: 11px; }
   .transfer-picker-wrap { margin-top: 5px; }
-  .transfer-account { flex-direction: row; align-items: center; margin-top: 5px; padding: 9px 11px; border-radius: 11px; background-color: #F6F6FA; }
-  .transfer-account-text { flex: 1; color: #303143; font-size: 13px; font-weight: 500; }
-  .transfer-arrow { color: #AFB1BE; font-size: 16px; }
-  .transfer-icon { color: #6C63FF; font-size: 17px; padding: 0 9px; }
-  .transfer-tip { color: #AFB1BE; font-size: 10px; margin-top: 10px; }
-  .panel { background-color: #FFFFFF; padding-top: 6px; border-top-left-radius: 16px; border-top-right-radius: 16px; }
+  .transfer-account { flex-direction: row; align-items: center; margin-top: 5px; padding: 9px 11px; border-radius: 11px; background-color: var(--active-background-color, #F4F4F9); }
+  .transfer-account-text { flex: 1; color: var(--text-color, #333333); font-size: 13px; font-weight: 500; }
+  .transfer-arrow { color: var(--active-color, #A0A0A0); font-size: 16px; }
+  .transfer-icon { color: var(--app-primary-color, #6C63FF); font-size: 17px; padding: 0 9px; }
+  .transfer-tip { color: var(--active-color, #A0A0A0); font-size: 10px; margin-top: 10px; }
+  .panel { background-color: var(--list-background-color, #FFFFFF); padding-top: 6px; border-top-left-radius: 16px; border-top-right-radius: 16px; }
   .note-row { flex-direction: row; align-items: center; padding: 0 14px 6px 14px; }
-  .note-label { width: 38px; color: #8B8D9E; font-size: 12px; }
-  .note-input { flex: 1; height: 32px; color: #303143; font-size: 13px; }
-  .note-placeholder { color: #B3B5C0; }
+  .note-label { width: 38px; color: var(--active-color, #A0A0A0); font-size: 12px; }
+  .note-input { flex: 1; height: 32px; color: var(--text-color, #333333); font-size: 13px; }
+  .note-placeholder { color: var(--active-color, #A0A0A0); }
   .chips-scroll { width: 100%; height: 32px; flex-direction: row; align-items: center; }
   .chips-row { height: 32px; flex-direction: row; flex-wrap: nowrap; align-items: center; padding: 0 14px; box-sizing: border-box; }
-  .chip { height: 28px; min-height: 28px; flex-direction: row; align-items: center; justify-content: center; padding: 0 11px; margin-right: 7px; border-radius: 14px; background-color: #F4F4F9; flex-shrink: 0; }
+  .chip { height: 28px; min-height: 28px; flex-direction: row; align-items: center; justify-content: center; padding: 0 11px; margin-right: 7px; border-radius: 14px; background-color: var(--active-background-color, #F4F4F9); flex-shrink: 0; }
   .chip-end { margin-left: auto; margin-right: 0; }
-  .chip-static { background-color: #EFEEFF; }
-  .chip-text { color: #55576B; font-size: 12px; }
-  .chip-reimburse { background-color: #FFF3E2; }
-  .chip-reimburse-text { color: #D98A1F; font-size: 12px; font-weight: 600; }
-  .chip-reimbursed { background-color: #E4F5EC; }
-  .chip-reimbursed-text { color: #2D9B73; font-size: 12px; font-weight: 600; }
+  .chip-static { background-color: var(--app-primary-soft-color, #EFEEFF); }
+  .chip-text { color: var(--text-color, #333333); font-size: 12px; }
+  .chip-reimburse { background-color: var(--app-warning-soft-color, #FFF3E2); }
+  .chip-reimburse-text { color: var(--app-warning-color, #D98A1F); font-size: 12px; font-weight: 600; }
+  .chip-reimbursed { background-color: var(--app-success-soft-color, #E4F6EF); }
+  .chip-reimbursed-text { color: var(--app-success-color, #2D9B73); font-size: 12px; font-weight: 600; }
   .category-mask { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: #00000055; z-index: 20; }
-  .category-sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 21; padding: 20px 18px calc(20px + var(--uni-safe-area-inset-bottom)) 18px; border-top-left-radius: 24px; border-top-right-radius: 24px; background-color: #FFFFFF; }
+  .category-sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 21; padding: 20px 18px calc(20px + var(--uni-safe-area-inset-bottom)) 18px; border-top-left-radius: 24px; border-top-right-radius: 24px; background-color: var(--list-background-color, #FFFFFF); }
   .category-sheet-head { flex-direction: row; align-items: center; justify-content: space-between; }
-  .category-sheet-title { color: #2C2D3E; font-size: 17px; font-weight: 600; }
-  .category-sheet-close { color: #B1B3BE; font-size: 26px; line-height: 26px; padding: 0 4px; }
-  .category-parent { color: #777A8D; font-size: 12px; margin-top: 16px; }
-  .category-name-input { height: 48px; margin-top: 16px; padding: 0 14px; border-radius: 13px; background-color: #F6F6FA; color: #303143; font-size: 15px; }
-  .category-name-placeholder { color: #B3B5C0; }
-  .category-save { height: 48px; line-height: 48px; padding: 0; margin-top: 20px; border-radius: 15px; background-color: #6C63FF; }
-  .category-save-active { background-color: #584FD8; }
+  .category-sheet-title { color: var(--text-color, #333333); font-size: 17px; font-weight: 600; }
+  .category-sheet-close { color: var(--active-color, #A0A0A0); font-size: 26px; line-height: 26px; padding: 0 4px; }
+  .category-parent { color: var(--active-color, #A0A0A0); font-size: 12px; margin-top: 16px; }
+  .category-name-input { height: 48px; margin-top: 16px; padding: 0 14px; border-radius: 13px; background-color: var(--active-background-color, #F4F4F9); color: var(--text-color, #333333); font-size: 15px; }
+  .category-name-placeholder { color: var(--active-color, #A0A0A0); }
+  .category-save { height: 48px; line-height: 48px; padding: 0; margin-top: 20px; border-radius: 15px; background-color: var(--app-primary-color, #6C63FF); }
+  .category-save-active { background-color: var(--app-primary-dark-color, #584FD8); }
   .category-save-text { color: #FFFFFF; font-size: 15px; font-weight: 600; line-height: 48px; }
 </style>

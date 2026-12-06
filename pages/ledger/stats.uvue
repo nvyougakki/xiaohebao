@@ -1,16 +1,23 @@
 <template>
   <view class="root">
+    <view class="nav-header">
+      <view class="nav-row">
+        <view class="nav-placeholder"></view>
+        <text class="nav-title">收支统计</text>
+        <view class="nav-placeholder"></view>
+      </view>
+    </view>
     <view class="filter">
-      <view class="unit-row">
+      <view class="top-row">
+        <view class="time-row">
+          <text class="time-arrow" @click="step(-1)">‹</text>
+          <ledger-date-time-picker :value="pickerValue" :mode="unit == 'month' ? 'month' : 'year'" :no-margin="true" variant="surface" :show-arrow="false" :title="unit == 'month' ? '选择月份' : '选择年份'" @change="onPickValue" />
+          <text class="time-arrow" @click="step(1)">›</text>
+        </view>
         <view class="unit-switch">
           <view class="unit-item" :class="{ active: unit == 'month' }" @click="setUnit('month')"><text class="unit-text" :class="{ active: unit == 'month' }">按月</text></view>
           <view class="unit-item" :class="{ active: unit == 'year' }" @click="setUnit('year')"><text class="unit-text" :class="{ active: unit == 'year' }">按年</text></view>
         </view>
-      </view>
-      <view class="time-row">
-        <text class="time-arrow" @click="step(-1)">‹</text>
-        <ledger-date-time-picker :value="pickerValue" :mode="unit == 'month' ? 'month' : 'year'" :no-margin="true" :title="unit == 'month' ? '选择月份' : '选择年份'" @change="onPickValue" />
-        <text class="time-arrow" @click="step(1)">›</text>
       </view>
       <view class="type-tabs">
         <view class="type-tab" :class="{ active: selectedType == 'expense' }" @click="selectedType = 'expense'"><text class="type-text" :class="{ active: selectedType == 'expense' }">支出分析</text></view>
@@ -94,8 +101,9 @@
 
 <script setup lang="ts">
   import { deleteRecord, getCategories, getYearRecords, initDatabase } from '@/common/ledger/database'
-  import { currentDate, currentMonth, currentYear, formatMoney, monthTitle, pad2, shiftMonth } from '@/common/ledger/model'
+  import { currentMonth, currentYear, formatMoney, monthTitle, pad2, shiftMonth } from '@/common/ledger/model'
   import type { Category, LedgerRecord, RecordType } from '@/common/ledger/model'
+  import { syncNativeTheme } from '@/common/theme'
 
   type CategoryStat = { name: string, color: string, amount: number, percent: number }
   type CategoryTarget = { name: string, color: string }
@@ -257,14 +265,7 @@
   })
 
   function addRecord(): void {
-    let date = currentDate()
-    if (selectedYear.value != currentYear()) {
-      const month = unit.value == 'month' ? parseInt(selectedMonth.value.substring(5, 7)) : 1
-      date = `${selectedYear.value}-${pad2(month)}-01`
-    } else if (unit.value == 'month' && selectedMonth.value != currentMonth()) {
-      date = `${selectedMonth.value}-01`
-    }
-    uni.navigateTo({ url: `/pages/ledger/edit?date=${date}` })
+    uni.navigateTo({ url: '/pages/ledger/edit' })
   }
 
   function openRecord(id: number): void {
@@ -370,88 +371,95 @@
     return null
   })
 
-  onPageShow(() => loadData())
+  onPageShow(() => {
+    syncNativeTheme()
+    loadData()
+  })
 </script>
 
 <style>
-  page { background-color: #F6F7FB; }
-  .root { flex: 1; background-color: #F6F7FB; }
-  .filter { padding: 6px 14px 8px 14px; background-color: #F6F7FB; }
-  .unit-row { flex-direction: row; justify-content: center; }
-  .time-row { flex-direction: row; align-items: center; justify-content: center; margin-top: 6px; }
-  .time-arrow { width: 32px; height: 32px; text-align: center; line-height: 30px; color: #625BF6; font-size: 22px; }
-  .time-picker { flex-direction: row; align-items: center; padding: 6px 14px; border-radius: 11px; background-color: #FFFFFF; }
-  .time-text { color: #2F3041; font-size: 14px; font-weight: 600; }
-  .unit-switch { flex-direction: row; padding: 3px; border-radius: 9px; background-color: #E9EAF1; }
-  .unit-item { width: 44px; height: 24px; border-radius: 7px; align-items: center; justify-content: center; }
-  .unit-item.active { background-color: #FFFFFF; }
-  .unit-text { color: #858797; font-size: 11px; }
-  .unit-text.active { color: #5C54D9; font-weight: 600; }
-  .type-tabs { flex-direction: row; padding: 3px; margin-top: 6px; border-radius: 11px; background-color: #E9EAF1; }
+  page { background-color: var(--background-color, #F6F7FB); }
+  .root { flex: 1; background-color: var(--background-color, #F6F7FB); }
+  .nav-header { padding: calc(var(--uni-safe-area-inset-top) + 4px) 14px 4px 14px; background-color: var(--background-color, #F6F7FB); }
+  .nav-row { height: 34px; flex-direction: row; align-items: center; }
+  .nav-placeholder { width: 74px; }
+  .nav-title { flex: 1; color: var(--text-color, #333333); font-size: 16px; font-weight: 600; text-align: center; }
+  .filter { padding: 6px 14px 8px 14px; background-color: var(--background-color, #F6F7FB); }
+  .top-row { height: 40px; flex-direction: row; align-items: center; justify-content: center; position: relative; }
+  .time-row { flex-direction: row; align-items: center; justify-content: center; }
+  .time-arrow { width: 22px; height: 32px; text-align: center; line-height: 30px; color: var(--app-primary-color, #6C63FF); font-size: 22px; }
+  .time-picker { flex-direction: row; align-items: center; padding: 6px 14px; border-radius: 11px; background-color: var(--list-background-color, #FFFFFF); }
+  .time-text { color: var(--text-color, #333333); font-size: 14px; font-weight: 600; }
+  .unit-switch { position: absolute; right: 0; top: 7px; flex-direction: row; padding: 2px; border-radius: 8px; background-color: var(--active-background-color, #F4F4F9); }
+  .unit-item { width: 38px; height: 22px; border-radius: 6px; align-items: center; justify-content: center; }
+  .unit-item.active { background-color: var(--list-background-color, #FFFFFF); }
+  .unit-text { color: var(--active-color, #A0A0A0); font-size: 10px; }
+  .unit-text.active { color: var(--app-primary-color, #6C63FF); font-weight: 600; }
+  .type-tabs { flex-direction: row; padding: 3px; margin-top: 6px; border-radius: 11px; background-color: var(--active-background-color, #F4F4F9); }
   .type-tab { flex: 1; height: 28px; border-radius: 8px; align-items: center; justify-content: center; }
-  .type-tab.active { background-color: #FFFFFF; }
-  .type-text { color: #858797; font-size: 12px; }
-  .type-text.active { color: #5D55D8; font-weight: 600; }
+  .type-tab.active { background-color: var(--list-background-color, #FFFFFF); }
+  .type-text { color: var(--active-color, #A0A0A0); font-size: 12px; }
+  .type-text.active { color: var(--app-primary-color, #6C63FF); font-weight: 600; }
   .scroll { flex: 1; }
   .body { padding: 2px 14px 90px 14px; }
-  .total-card { padding: 16px 18px; border-radius: 18px; background-image: linear-gradient(to bottom right, #625BF6, #8474EA); }
-  .total-card.income { background-image: linear-gradient(to bottom right, #2B9B76, #52B893); }
-  .total-label { color: #E4E1FF; font-size: 11px; }
+  .total-card { padding: 16px 18px; border-radius: 18px; background-image: linear-gradient(to bottom right, var(--app-card-gradient-start, #625BF6), var(--app-card-gradient-end, #8A7BF0)); }
+  .total-card.income { background-image: linear-gradient(to bottom right, var(--app-card-gradient-start, #625BF6), var(--app-card-gradient-end, #8A7BF0)); }
+  .total-label { color: var(--app-card-label-color, #DCD9FF); font-size: 11px; }
   .total-row { flex-direction: row; align-items: center; margin-top: 5px; }
   .total-currency { color: #FFFFFF; font-size: 19px; margin-right: 4px; }
   .total-value { color: #FFFFFF; font-size: 30px; font-weight: 600; }
   .total-meta { flex-direction: row; margin-top: 10px; }
-  .total-meta-text { color: #E7E5FF; font-size: 10px; }
-  .total-meta-divider { color: #E7E5FF; margin: 0 8px; }
-  .chart-card { margin-top: 11px; padding: 14px; border-radius: 16px; background-color: #FFFFFF; }
+  .total-meta-text { color: var(--app-card-label-color, #DCD9FF); font-size: 10px; }
+  .total-meta-divider { color: var(--app-card-label-color, #DCD9FF); margin: 0 8px; }
+  .chart-card { margin-top: 11px; padding: 14px; border-radius: 16px; background-color: var(--list-background-color, #FFFFFF); }
   .section-heading { flex-direction: row; align-items: center; justify-content: space-between; }
-  .section-title { color: #303143; font-size: 14px; font-weight: 600; }
-  .section-caption { color: #A0A2B0; font-size: 10px; }
+  .section-title { color: var(--text-color, #333333); font-size: 14px; font-weight: 600; }
+  .section-caption { color: var(--active-color, #A0A0A0); font-size: 10px; }
   .bar-chart { height: 148px; flex-direction: row; align-items: flex-end; margin-top: 12px; }
   .bar-column { flex: 1; height: 148px; align-items: center; }
   .bar-value-wrap { height: 16px; justify-content: center; }
-  .bar-amount { color: #888B9C; font-size: 8px; }
-  .bar-track { width: 6px; height: 110px; border-radius: 3px; background-color: #F0F0F5; justify-content: flex-end; overflow: hidden; }
-  .bar-value { width: 6px; min-height: 0; border-radius: 3px; background-color: #7770E8; }
-  .bar-value.income { background-color: #43AA8B; }
-  .bar-label { color: #9295A5; font-size: 7px; margin-top: 6px; }
+  .bar-amount { color: var(--active-color, #A0A0A0); font-size: 8px; }
+  .bar-track { width: 6px; height: 110px; border-radius: 3px; background-color: var(--active-background-color, #F4F4F9); justify-content: flex-end; overflow: hidden; }
+  .bar-value { width: 6px; min-height: 0; border-radius: 3px; background-color: var(--app-primary-color, #6C63FF); }
+  .bar-value.income { background-color: var(--app-success-color, #2D9B73); }
+  .bar-label { color: var(--active-color, #A0A0A0); font-size: 7px; margin-top: 6px; }
   .chart-empty { padding: 8px 0 0 0; align-items: center; }
-  .chart-empty-text { color: #AFB1BE; font-size: 11px; }
-  .rank-card { margin-top: 11px; padding: 14px; border-radius: 16px; background-color: #FFFFFF; }
-  .category-level-switch { flex-direction: row; padding: 3px; margin-top: 10px; border-radius: 10px; background-color: #F0F0F6; }
+  .chart-empty-text { color: var(--active-color, #A0A0A0); font-size: 11px; }
+  .rank-card { margin-top: 11px; padding: 14px; border-radius: 16px; background-color: var(--list-background-color, #FFFFFF); }
+  .category-level-switch { flex-direction: row; padding: 3px; margin-top: 10px; border-radius: 10px; background-color: var(--active-background-color, #F4F4F9); }
   .category-level-item { flex: 1; height: 26px; border-radius: 7px; align-items: center; justify-content: center; }
-  .category-level-item.active { background-color: #FFFFFF; }
-  .category-level-text { color: #9295A5; font-size: 11px; }
-  .category-level-text.active { color: #5D55D8; font-weight: 600; }
+  .category-level-item.active { background-color: var(--list-background-color, #FFFFFF); }
+  .category-level-text { color: var(--active-color, #A0A0A0); font-size: 11px; }
+  .category-level-text.active { color: var(--app-primary-color, #6C63FF); font-weight: 600; }
   .rank-list { margin-top: 4px; }
   .rank-item { margin-top: 12px; }
   .rank-top { flex-direction: row; justify-content: space-between; align-items: center; }
   .rank-name-wrap { flex-direction: row; align-items: center; flex: 1; }
-  .rank-index { width: 18px; color: #AFB1BE; font-size: 11px; }
+  .rank-index { width: 18px; color: var(--active-color, #A0A0A0); font-size: 11px; }
   .rank-dot { width: 8px; height: 8px; border-radius: 4px; margin-right: 7px; }
-  .rank-name { color: #4C4E61; font-size: 12px; }
+  .rank-name { color: var(--text-color, #333333); font-size: 12px; }
   .rank-amount-wrap { flex-direction: row; align-items: center; }
-  .rank-amount { color: #343548; font-size: 12px; font-weight: 500; }
-  .rank-percent { width: 44px; text-align: right; color: #9295A5; font-size: 10px; }
-  .rank-track { height: 4px; margin: 7px 0 0 18px; border-radius: 2px; background-color: #F0F0F5; overflow: hidden; }
+  .rank-amount { color: var(--text-color, #333333); font-size: 12px; font-weight: 500; }
+  .rank-percent { width: 44px; text-align: right; color: var(--active-color, #A0A0A0); font-size: 10px; }
+  .rank-track { height: 4px; margin: 7px 0 0 18px; border-radius: 2px; background-color: var(--active-background-color, #F4F4F9); overflow: hidden; }
   .rank-value { height: 4px; border-radius: 2px; }
   .rank-empty { padding: 26px 0 14px 0; align-items: center; }
-  .rank-empty-text { color: #A0A2B0; font-size: 12px; }
-  .insight-card { padding: 13px 14px; margin-top: 11px; border-radius: 15px; background-color: #EEECFF; }
-  .insight-label { color: #6C63D9; font-size: 11px; font-weight: 600; }
-  .insight-text { color: #57566C; font-size: 12px; line-height: 19px; margin-top: 5px; }
+  .rank-empty-text { color: var(--active-color, #A0A0A0); font-size: 12px; }
+  .insight-card { padding: 13px 14px; margin-top: 11px; border-radius: 15px; background-color: var(--app-primary-soft-color, #EFEEFF); }
+  .insight-label { color: var(--app-primary-color, #6C63FF); font-size: 11px; font-weight: 600; }
+  .insight-text { color: var(--text-color, #333333); font-size: 12px; line-height: 19px; margin-top: 5px; }
   .detail-header { margin-top: 18px; }
   .detail-title-wrap { flex-direction: row; align-items: center; justify-content: space-between; }
-  .detail-title { color: #303143; font-size: 15px; font-weight: 600; }
-  .detail-count { color: #A0A2B0; font-size: 10px; }
-  .detail-search { height: 34px; flex-direction: row; align-items: center; padding: 0 11px; margin-top: 8px; border-radius: 11px; background-color: #FFFFFF; }
-  .detail-search-icon { color: #9295A5; font-size: 17px; margin-right: 6px; }
-  .detail-search-input { flex: 1; height: 34px; color: #333448; font-size: 12px; }
-  .detail-search-placeholder { color: #AFB1BE; }
-  .detail-search-clear { width: 22px; text-align: center; color: #9295A5; font-size: 16px; }
+  .detail-title { color: var(--text-color, #333333); font-size: 15px; font-weight: 600; }
+  .detail-count { color: var(--active-color, #A0A0A0); font-size: 10px; }
+  .detail-search { height: 34px; flex-direction: row; align-items: center; padding: 0 11px; margin-top: 8px; border-radius: 11px; background-color: var(--list-background-color, #FFFFFF); }
+  .detail-search-icon { color: var(--active-color, #A0A0A0); font-size: 17px; margin-right: 6px; }
+  .detail-search-input { flex: 1; height: 34px; color: var(--text-color, #333333); font-size: 12px; }
+  .detail-search-placeholder { color: var(--active-color, #A0A0A0); }
+  .detail-search-clear { width: 22px; text-align: center; color: var(--active-color, #A0A0A0); font-size: 16px; }
   .detail-empty { padding: 28px 0 16px 0; align-items: center; }
-  .detail-empty-text { color: #A0A2B0; font-size: 12px; }
-  .add-button { position: absolute; right: 18px; bottom: calc(18px + var(--uni-safe-area-inset-bottom)); width: 52px; height: 52px; line-height: 52px; padding: 0; border-radius: 17px; background-color: #6C63FF; box-shadow: 0 8px 20px #6C63FF45; }
-  .add-button-active { background-color: #584FD8; }
+  .detail-empty-text { color: var(--active-color, #A0A0A0); font-size: 12px; }
+  .add-button { position: absolute; z-index: 10; right: 18px; bottom: calc(18px + var(--uni-safe-area-inset-bottom)); width: 52px; height: 52px; line-height: 52px; padding: 0; border-radius: 17px; background-color: var(--app-primary-color, #6C63FF); box-shadow: 0 8px 20px #6C63FF45; }
+  .add-button-active { background-color: var(--app-primary-dark-color, #584FD8); }
   .add-button-text { color: #FFFFFF; font-size: 26px; line-height: 52px; font-weight: 300; }
 </style>

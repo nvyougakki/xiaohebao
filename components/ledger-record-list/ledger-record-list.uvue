@@ -21,12 +21,12 @@
               <view class="record-main">
                 <view class="record-title-row">
                   <text class="record-title" :max-lines="1">{{ item.title }}</text>
-                  <text v-if="item.reimburseTag.length > 0" class="record-reimburse-tag" :style="{ color: item.reimburseColor, backgroundColor: item.reimburseColor + '14' }">{{ item.reimburseTag }}</text>
+                  <text v-if="item.reimburseTag.length > 0" class="record-reimburse-tag" :class="item.reimburseClass">{{ item.reimburseTag }}</text>
                 </view>
                 <text v-if="item.subtitle.length > 0" class="record-subtitle" :max-lines="1">{{ item.subtitle }}</text>
               </view>
               <view class="record-side">
-                <text class="record-amount" :style="{ color: item.amountColor }">{{ item.amountText }}</text>
+                <text class="record-amount" :class="item.amountClass">{{ item.amountText }}</text>
                 <text class="record-time">{{ timeOf(item.occurredAt) }}</text>
               </view>
             </view>
@@ -53,12 +53,12 @@
     title: string
     subtitle: string
     amountText: string
-    amountColor: string
+    amountClass: string
     icon: string
     color: string
     transfer: Transfer | null
     reimburseTag: string
-    reimburseColor: string
+    reimburseClass: string
   }
   type DayGroup = { date: string, title: string, total: string, items: RowItem[] }
 
@@ -196,16 +196,16 @@
       const isExpense = item.type == 'expense'
       // 报销状态：0 普通，1 待报销支出，2 已报销支出 / 报销入账
       let reimburseTag = ''
-      let reimburseColor = ''
+      let reimburseClass = ''
       if (item.reimburseStatus == 1) {
         reimburseTag = '待报销'
-        reimburseColor = '#D98A1F'
+        reimburseClass = 'reimburse-pending'
       } else if (item.reimburseStatus == 2 && isExpense) {
         reimburseTag = '已报销'
-        reimburseColor = '#2D9B73'
+        reimburseClass = 'reimburse-done'
       } else if (item.reimburseStatus == 2) {
         reimburseTag = '报销入账'
-        reimburseColor = '#2D9B73'
+        reimburseClass = 'reimburse-done'
       }
       items.push({
         key: `r-${item.id}`,
@@ -216,12 +216,12 @@
         title: item.category,
         subtitle: recordSubtitle(item),
         amountText: `${isExpense ? '-' : '+'}¥${formatMoney(item.amount)}`,
-        amountColor: reimburseTag.length == 0 ? (isExpense ? '#292A38' : '#2D9B73') : '#A0A2B0',
+        amountClass: reimburseTag.length == 0 ? (isExpense ? 'amount-expense' : 'amount-income') : 'amount-muted',
         icon: item.icon,
         color: item.color,
         transfer: null,
         reimburseTag: reimburseTag,
-        reimburseColor: reimburseColor
+        reimburseClass: reimburseClass
       })
       index++
     }
@@ -238,12 +238,12 @@
         title: isOut ? `转账至 ${item.toAccount}` : `转账来自 ${item.fromAccount}`,
         subtitle: item.note,
         amountText: `${isOut ? '-' : '+'}¥${formatMoney(item.amount)}`,
-        amountColor: isOut ? '#292A38' : '#2D9B73',
+        amountClass: isOut ? 'amount-expense' : 'amount-income',
         icon: '转',
         color: '#6C63FF',
         transfer: item,
         reimburseTag: '',
-        reimburseColor: ''
+        reimburseClass: ''
       })
       index++
     }
@@ -283,29 +283,34 @@
   .record-list { width: 100%; }
   .day-group { margin-top: 8px; }
   .day-header { flex-direction: row; align-items: center; justify-content: space-between; padding: 0 3px 6px 3px; }
-  .day-title { color: #686B7D; font-size: 11px; font-weight: 500; }
-  .day-total { color: #9295A5; font-size: 10px; }
-  .record-card { border-radius: 16px; overflow: hidden; background-color: #FFFFFF; }
+  .day-title { color: var(--active-color, #A0A0A0); font-size: 11px; font-weight: 500; }
+  .day-total { color: var(--active-color, #A0A0A0); font-size: 10px; }
+  .record-card { border-radius: 16px; overflow: hidden; background-color: var(--list-background-color, #FFFFFF); }
   .swipe-box { position: relative; overflow: hidden; }
   .swipe-content { position: relative; z-index: 1; transition-property: transform; transition-timing-function: ease; }
   .swipe-actions { position: absolute; top: 0; right: 0; bottom: 0; width: 144px; flex-direction: row; }
   .swipe-action { width: 72px; height: 100%; align-items: center; justify-content: center; }
-  .copy-action { background-color: #625BD0; }
-  .delete-action { background-color: #EF6A75; }
+  .copy-action { background-color: var(--app-primary-color, #6C63FF); }
+  .delete-action { background-color: var(--app-danger-color, #EF6A75); }
   .delete-action-wide { width: 144px; }
   .swipe-action-text { color: #FFFFFF; font-size: 13px; }
-  .record-row { min-height: 54px; flex-direction: row; align-items: center; padding: 8px 12px; background-color: #FFFFFF; }
-  .record-row-active { background-color: #F5F4FF; }
+  .record-row { min-height: 54px; flex-direction: row; align-items: center; padding: 8px 12px; background-color: var(--list-background-color, #FFFFFF); }
+  .record-row-active { background-color: var(--app-primary-soft-color, #EFEEFF); }
   .record-icon { width: 34px; height: 34px; border-radius: 11px; align-items: center; justify-content: center; flex-shrink: 0; }
   .record-icon-text { font-size: 14px; font-weight: 600; }
   .record-main { flex: 1; margin-left: 10px; margin-right: 8px; overflow: hidden; }
   .record-title-row { flex-direction: row; align-items: center; }
   .record-reimburse-tag { margin-left: 6px; padding: 1px 6px; border-radius: 7px; font-size: 10px; font-weight: 600; flex-shrink: 0; }
-  .record-title { color: #242536; font-size: 14px; font-weight: 500; }
-  .record-subtitle { margin-top: 3px; color: #9295A5; font-size: 11px; white-space: nowrap; text-overflow: ellipsis; }
+  .reimburse-pending { color: var(--app-warning-color, #D98A1F); background-color: var(--app-warning-soft-color, #FFF3E2); }
+  .reimburse-done { color: var(--app-success-color, #2D9B73); background-color: var(--app-success-soft-color, #E4F6EF); }
+  .record-title { color: var(--text-color, #333333); font-size: 14px; font-weight: 500; }
+  .record-subtitle { margin-top: 3px; color: var(--active-color, #A0A0A0); font-size: 11px; white-space: nowrap; text-overflow: ellipsis; }
   .record-side { align-items: flex-end; }
   .record-amount { font-size: 15px; font-weight: 600; }
-  .record-time { color: #AFB1BE; font-size: 10px; margin-top: 3px; }
+  .amount-expense { color: var(--text-color, #333333); }
+  .amount-income { color: var(--app-success-color, #2D9B73); }
+  .amount-muted { color: var(--active-color, #A0A0A0); }
+  .record-time { color: var(--active-color, #A0A0A0); font-size: 10px; margin-top: 3px; }
   .record-empty { padding: 24px 0 14px 0; align-items: center; }
-  .record-empty-text { color: #A0A2B0; font-size: 12px; }
+  .record-empty-text { color: var(--active-color, #A0A0A0); font-size: 12px; }
 </style>

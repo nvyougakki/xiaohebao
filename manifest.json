@@ -44,7 +44,7 @@
 		}
 	},
 	"app": {
-		"defaultAppTheme": "light",
+		"defaultAppTheme": "auto",
 		"distribute": {
 			"modules": {
 				"uni-ad": {}

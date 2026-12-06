@@ -57,6 +57,7 @@
   import { getLeafAccounts, getPendingReimburses, initDatabase, markReimbursed, deleteRecord } from '@/common/ledger/database'
   import { formatMoney } from '@/common/ledger/model'
   import type { Account, LedgerRecord } from '@/common/ledger/model'
+  import { syncNativeTheme } from '@/common/theme'
 
   type PickItem = { id: number, accountId: number }
 
@@ -183,45 +184,48 @@
     })
   }
 
-  onPageShow(() => loadData())
+  onPageShow(() => {
+    syncNativeTheme()
+    loadData()
+  })
 </script>
 
 <style>
-  page { background-color: #F6F7FB; }
-  .scroll { flex: 1; background-color: #F6F7FB; }
+  page { background-color: var(--background-color, #F6F7FB); }
+  .scroll { flex: 1; background-color: var(--background-color, #F6F7FB); }
   .page { padding: 12px 14px 30px; }
-  .summary-card { padding: 16px 18px; border-radius: 20px; background-image: linear-gradient(to bottom right, #F0A24A, #E88A6A); }
-  .summary-label { color: #FFF2E2; font-size: 11px; }
+  .summary-card { padding: 16px 18px; border-radius: 20px; background-image: linear-gradient(to bottom right, var(--app-card-gradient-start, #625BF6), var(--app-card-gradient-end, #8A7BF0)); }
+  .summary-label { color: var(--app-warning-soft-color, #FFF3E2); font-size: 11px; }
   .summary-row { flex-direction: row; align-items: center; margin-top: 6px; }
   .summary-currency { color: #FFFFFF; font-size: 20px; font-weight: 500; margin-right: 6px; }
   .summary-value { color: #FFFFFF; font-size: 30px; font-weight: 600; }
-  .summary-caption { color: #FFEFE0; font-size: 10px; margin-top: 8px; }
+  .summary-caption { color: var(--app-warning-soft-color, #FFF3E2); font-size: 10px; margin-top: 8px; }
   .list-header { flex-direction: row; align-items: center; justify-content: space-between; margin: 16px 3px 8px 3px; }
-  .list-title { color: #303143; font-size: 14px; font-weight: 600; }
-  .list-caption { color: #A0A2B0; font-size: 10px; }
-  .list-card { padding: 0 14px; border-radius: 16px; background-color: #FFFFFF; }
-  .pending-item { padding: 12px 0; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #F3F3F7; }
+  .list-title { color: var(--text-color, #333333); font-size: 14px; font-weight: 600; }
+  .list-caption { color: var(--active-color, #A0A0A0); font-size: 10px; }
+  .list-card { padding: 0 14px; border-radius: 16px; background-color: var(--list-background-color, #FFFFFF); }
+  .pending-item { padding: 12px 0; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: var(--border-color, rgba(0, 0, 0, .06)); }
   .pending-head { flex-direction: row; align-items: center; }
   .pending-icon { width: 34px; height: 34px; border-radius: 11px; align-items: center; justify-content: center; flex-shrink: 0; }
   .pending-icon-text { font-size: 14px; font-weight: 600; }
   .pending-main { flex: 1; margin-left: 10px; margin-right: 8px; overflow: hidden; }
-  .pending-title { color: #242536; font-size: 14px; font-weight: 500; }
-  .pending-sub { color: #9295A5; font-size: 11px; margin-top: 3px; }
+  .pending-title { color: var(--text-color, #333333); font-size: 14px; font-weight: 500; }
+  .pending-sub { color: var(--active-color, #A0A0A0); font-size: 11px; margin-top: 3px; }
   .pending-side { align-items: flex-end; }
-  .pending-amount { color: #292A38; font-size: 15px; font-weight: 600; }
-  .pending-time { color: #AFB1BE; font-size: 10px; margin-top: 3px; }
+  .pending-amount { color: var(--text-color, #333333); font-size: 15px; font-weight: 600; }
+  .pending-time { color: var(--active-color, #A0A0A0); font-size: 10px; margin-top: 3px; }
   .pending-actions { flex-direction: row; align-items: center; margin-top: 10px; }
   .account-picker-wrap { flex: 1; margin-right: 8px; }
-  .account-chip { flex-direction: row; align-items: center; padding: 6px 10px; border-radius: 12px; background-color: #F4F4F9; }
-  .account-chip-text { color: #55576B; font-size: 12px; }
-  .account-chip-arrow { color: #A6A8B6; font-size: 14px; margin-left: 4px; }
-  .confirm-button { margin-left: 8px; padding: 7px 12px; border-radius: 12px; background-color: #625BD0; }
-  .confirm-button-active { background-color: #4F48B8; }
+  .account-chip { flex-direction: row; align-items: center; padding: 6px 10px; border-radius: 12px; background-color: var(--active-background-color, #F4F4F9); }
+  .account-chip-text { color: var(--text-color, #333333); font-size: 12px; }
+  .account-chip-arrow { color: var(--arrow-color, #999999); font-size: 14px; margin-left: 4px; }
+  .confirm-button { margin-left: 8px; padding: 7px 12px; border-radius: 12px; background-color: var(--app-primary-color, #6C63FF); }
+  .confirm-button-active { background-color: var(--app-primary-dark-color, #584FD8); }
   .confirm-button-text { color: #FFFFFF; font-size: 12px; font-weight: 600; }
-  .delete-link { color: #E3616C; font-size: 12px; padding: 6px 4px 6px 10px; }
-  .empty-card { padding: 28px 18px; border-radius: 16px; background-color: #FFFFFF; align-items: center; }
-  .empty-title { color: #3D3E50; font-size: 14px; font-weight: 600; }
-  .empty-desc { color: #A0A2B0; font-size: 11px; margin-top: 6px; }
-  .note-card { margin-top: 14px; padding: 12px 14px; border-radius: 14px; background-color: #FFFFFF; }
-  .note-text { color: #9295A5; font-size: 11px; line-height: 17px; }
+  .delete-link { color: var(--app-danger-color, #EF6A75); font-size: 12px; padding: 6px 4px 6px 10px; }
+  .empty-card { padding: 28px 18px; border-radius: 16px; background-color: var(--list-background-color, #FFFFFF); align-items: center; }
+  .empty-title { color: var(--text-color, #333333); font-size: 14px; font-weight: 600; }
+  .empty-desc { color: var(--active-color, #A0A0A0); font-size: 11px; margin-top: 6px; }
+  .note-card { margin-top: 14px; padding: 12px 14px; border-radius: 14px; background-color: var(--list-background-color, #FFFFFF); }
+  .note-text { color: var(--active-color, #A0A0A0); font-size: 11px; line-height: 17px; }
 </style>

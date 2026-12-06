@@ -3,15 +3,16 @@
     <view class="keyboard-body">
       <view class="main-grid">
         <view v-for="(row, rowIndex) in rows" :key="rowIndex" class="key-row">
-          <view v-for="key in row" :key="key" class="key" :class="{ 'key-fn': isFunctionKey(key) }" hover-class="key-active" @click="press(key)">
+          <view v-for="key in row" :key="key" class="key" :class="{ 'key-fn': isFunctionKey(key), 'key-active': pressedKey == key }"
+            @touchstart="setPressed(key)" @touchend="clearPressed" @touchcancel="clearPressed" @click="handlePress(key)">
             <text class="key-text" :class="{ 'key-fn-text': isFunctionKey(key) }">{{ key }}</text>
           </view>
         </view>
       </view>
       <view class="side-col">
-        <view class="side-key" hover-class="key-active" @click="press('÷')"><text class="key-text">÷</text></view>
-        <view class="side-key" hover-class="key-active" @click="press('×')"><text class="key-text">×</text></view>
-        <view class="confirm-key" hover-class="confirm-key-active" @click="onConfirm"><text class="confirm-key-text">完成</text></view>
+        <view class="side-key" :class="{ 'key-active': pressedKey == '÷' }" @touchstart="setPressed('÷')" @touchend="clearPressed" @touchcancel="clearPressed" @click="handlePress('÷')"><text class="key-text">÷</text></view>
+        <view class="side-key" :class="{ 'key-active': pressedKey == '×' }" @touchstart="setPressed('×')" @touchend="clearPressed" @touchcancel="clearPressed" @click="handlePress('×')"><text class="key-text">×</text></view>
+        <view class="confirm-key" :class="{ 'confirm-key-active': pressedKey == 'done' }" @touchstart="setPressed('done')" @touchend="clearPressed" @touchcancel="clearPressed" @click="handleConfirm"><text class="confirm-key-text">完成</text></view>
       </view>
     </view>
   </view>
@@ -24,6 +25,26 @@
     value: { type: String, default: '' }
   })
   const emit = defineEmits(['update', 'done'])
+
+  const pressedKey = ref('')
+
+  function setPressed(key: string): void {
+    pressedKey.value = key
+  }
+
+  function clearPressed(): void {
+    pressedKey.value = ''
+  }
+
+  function handlePress(key: string): void {
+    press(key)
+    clearPressed()
+  }
+
+  function handleConfirm(): void {
+    onConfirm()
+    clearPressed()
+  }
 
   const rows: string[][] = [
     ['7', '8', '9', '⌫'],
@@ -126,18 +147,18 @@
 </script>
 
 <style>
-  .keyboard { padding: 8px 10px 10px 10px; background-color: #F2F3F8; border-top-width: 1px; border-top-style: solid; border-top-color: #E8E9F0; }
+  .keyboard { padding: 8px 10px 10px 10px; background-color: var(--active-background-color, #F4F4F9); border-top-width: 1px; border-top-style: solid; border-top-color: var(--active-background-color, #F4F4F9); }
   .keyboard-body { flex-direction: row; }
   .main-grid { flex: 1; }
   .key-row { flex-direction: row; margin-bottom: 6px; }
-  .key { flex: 1; height: 46px; margin-right: 6px; border-radius: 11px; align-items: center; justify-content: center; background-color: #FFFFFF; }
-  .key-active { background-color: #E4E3F5; }
-  .key-fn { background-color: #E9EAF2; }
-  .key-text { color: #2C2D3E; font-size: 20px; font-weight: 500; }
-  .key-fn-text { color: #5C54D9; font-size: 16px; }
+  .key { flex: 1; height: 46px; margin-right: 6px; border-radius: 11px; align-items: center; justify-content: center; background-color: var(--list-background-color, #FFFFFF); }
+  .key-active { background-color: var(--app-primary-soft-color, #EFEEFF); }
+  .key-fn { background-color: var(--active-background-color, #F4F4F9); }
+  .key-text { color: var(--text-color, #333333); font-size: 20px; font-weight: 500; }
+  .key-fn-text { color: var(--app-primary-dark-color, #584FD8); font-size: 16px; }
   .side-col { width: 62px; }
-  .side-key { height: 46px; margin-bottom: 6px; border-radius: 11px; align-items: center; justify-content: center; background-color: #E9EAF2; }
-  .confirm-key { height: 98px; border-radius: 12px; align-items: center; justify-content: center; background-color: #6C63FF; }
-  .confirm-key-active { background-color: #584FD8; }
+  .side-key { height: 46px; margin-bottom: 6px; border-radius: 11px; align-items: center; justify-content: center; background-color: var(--active-background-color, #F4F4F9); }
+  .confirm-key { height: 98px; border-radius: 12px; align-items: center; justify-content: center; background-color: var(--app-primary-color, #6C63FF); }
+  .confirm-key-active { background-color: var(--app-primary-dark-color, #584FD8); }
   .confirm-key-text { color: #FFFFFF; font-size: 15px; font-weight: 600; }
 </style>

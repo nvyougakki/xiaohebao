@@ -1,4 +1,11 @@
 <template>
+  <view class="nav-header">
+    <view class="nav-row">
+      <view class="nav-placeholder"></view>
+      <text class="nav-title">我的</text>
+      <view class="nav-placeholder"></view>
+    </view>
+  </view>
   <scroll-view class="scroll" direction="vertical" :show-scrollbar="false">
   <view class="page">
     <view class="profile-card">
@@ -54,6 +61,7 @@
   import { clearAllRecords, getAllRecords, getDatabasePath, initDatabase } from '@/common/ledger/database'
   import { currentMonth, formatMoney, pad2, summarize } from '@/common/ledger/model'
   import type { LedgerRecord } from '@/common/ledger/model'
+  import { syncNativeTheme } from '@/common/theme'
 
   const records = ref<LedgerRecord[]>([])
   const summary = computed(() => summarize(records.value))
@@ -215,54 +223,61 @@
     return null
   })
 
-  onPageShow(() => loadData())
+  onPageShow(() => {
+    syncNativeTheme()
+    loadData()
+  })
 </script>
 
 <style>
-  page { background-color: #F6F7FB; }
-  .scroll { flex: 1; background-color: #F6F7FB; }
+  page { background-color: var(--background-color, #F6F7FB); }
+  .nav-header { padding: calc(var(--uni-safe-area-inset-top) + 4px) 14px 4px 14px; background-color: var(--background-color, #F6F7FB); }
+  .nav-row { height: 34px; flex-direction: row; align-items: center; }
+  .nav-placeholder { width: 74px; }
+  .nav-title { flex: 1; color: var(--text-color, #333333); font-size: 16px; font-weight: 600; text-align: center; }
+  .scroll { flex: 1; background-color: var(--background-color, #F6F7FB); }
   .page { padding: 12px 14px 30px; }
-  .profile-card { padding: 18px; border-radius: 20px; background-image: linear-gradient(to bottom right, #625BF6, #8170E8); }
+  .profile-card { padding: 18px; border-radius: 20px; background-image: linear-gradient(to bottom right, var(--app-card-gradient-start, #625BF6), var(--app-card-gradient-end, #8A7BF0)); }
   .brand-row { flex-direction: row; align-items: center; }
-  .brand-mark { width: 46px; height: 46px; border-radius: 15px; align-items: center; justify-content: center; background-color: #FFFFFF; }
-  .brand-mark-text { color: #625BF6; font-size: 23px; font-weight: 700; }
+  .brand-mark { width: 46px; height: 46px; border-radius: 15px; align-items: center; justify-content: center; background-color: var(--list-background-color, #FFFFFF); }
+  .brand-mark-text { color: var(--app-primary-color, #6C63FF); font-size: 23px; font-weight: 700; }
   .brand-copy { margin-left: 11px; }
   .brand-name { color: #FFFFFF; font-size: 19px; font-weight: 600; }
   .brand-slogan { color: #DCD9FF; font-size: 11px; margin-top: 4px; }
   .privacy-pill { align-self: flex-start; flex-direction: row; align-items: center; padding: 6px 10px; margin-top: 14px; border-radius: 13px; background-color: #FFFFFF18; }
-  .privacy-dot { width: 6px; height: 6px; border-radius: 3px; background-color: #B9F5D7; margin-right: 6px; }
-  .privacy-text { color: #EEECFF; font-size: 10px; }
+  .privacy-dot { width: 6px; height: 6px; border-radius: 3px; background-color: var(--app-success-soft-color, #E4F6EF); margin-right: 6px; }
+  .privacy-text { color: var(--app-card-label-color, #DCD9FF); font-size: 10px; }
   .profile-stats { flex-direction: row; margin-top: 18px; }
   .profile-stat { flex: 1; align-items: center; }
   .profile-stat-value { color: #FFFFFF; font-size: 16px; font-weight: 600; }
   .profile-stat-label { color: #DCD9FF; font-size: 10px; margin-top: 4px; }
-  .group-title { color: #777A8D; font-size: 11px; margin: 18px 5px 8px; }
-  .menu-card { padding: 0 14px; border-radius: 16px; background-color: #FFFFFF; }
-  .menu-row { min-height: 60px; flex-direction: row; align-items: center; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #F1F1F6; }
+  .group-title { color: var(--active-color, #A0A0A0); font-size: 11px; margin: 18px 5px 8px; }
+  .menu-card { padding: 0 14px; border-radius: 16px; background-color: var(--list-background-color, #FFFFFF); }
+  .menu-row { min-height: 60px; flex-direction: row; align-items: center; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: var(--border-color, rgba(0, 0, 0, .06)); }
   .menu-row-last { border-bottom-width: 0; }
-  .menu-active { background-color: #F8F7FF; }
+  .menu-active { background-color: var(--app-primary-soft-color, #EFEEFF); }
   .menu-icon { width: 36px; height: 36px; border-radius: 12px; align-items: center; justify-content: center; }
-  .menu-icon.purple { background-color: #EEECFF; }
-  .menu-icon.blue { background-color: #E8F1FD; }
-  .menu-icon.orange { background-color: #FFF0E6; }
-  .menu-icon.amber { background-color: #FFF6E3; }
-  .menu-icon.green { background-color: #E4F6EF; }
-  .menu-icon.red { background-color: #FDECEE; }
-  .menu-icon-text { color: #625BD0; font-size: 14px; font-weight: 600; }
-  .orange-text { color: #D78346; }
-  .amber-text { color: #C9922B; }
-  .blue-text { color: #3D80D6; }
-  .green-text { color: #379575; }
-  .red-text { color: #DF6670; }
+  .menu-icon.purple { background-color: var(--app-primary-soft-color, #EFEEFF); }
+  .menu-icon.blue { background-color: var(--app-info-soft-color, #E8F1FD); }
+  .menu-icon.orange { background-color: var(--app-warning-soft-color, #FFF3E2); }
+  .menu-icon.amber { background-color: var(--app-warning-soft-color, #FFF3E2); }
+  .menu-icon.green { background-color: var(--app-success-soft-color, #E4F6EF); }
+  .menu-icon.red { background-color: var(--app-danger-soft-color, #FDECEE); }
+  .menu-icon-text { color: var(--app-primary-color, #6C63FF); font-size: 14px; font-weight: 600; }
+  .orange-text { color: var(--app-warning-color, #D98A1F); }
+  .amber-text { color: var(--app-warning-color, #D98A1F); }
+  .blue-text { color: var(--app-info-color, #3D80D6); }
+  .green-text { color: var(--app-success-color, #2D9B73); }
+  .red-text { color: var(--app-danger-color, #EF6A75); }
   .menu-copy { flex: 1; margin-left: 10px; }
-  .menu-title { color: #37384A; font-size: 13px; font-weight: 500; }
-  .menu-title.danger { color: #D95964; }
-  .menu-desc { color: #A0A2B0; font-size: 10px; margin-top: 3px; }
-  .menu-arrow { color: #B7B9C4; font-size: 22px; margin-left: 8px; }
-  .local-card { padding: 16px; margin-top: 16px; border-radius: 16px; background-color: #EEECFF; }
-  .local-title { color: #514ABD; font-size: 14px; font-weight: 600; }
-  .local-text { color: #747289; font-size: 11px; line-height: 19px; margin-top: 6px; }
+  .menu-title { color: var(--text-color, #333333); font-size: 13px; font-weight: 500; }
+  .menu-title.danger { color: var(--app-danger-color, #EF6A75); }
+  .menu-desc { color: var(--active-color, #A0A0A0); font-size: 10px; margin-top: 3px; }
+  .menu-arrow { color: var(--active-color, #A0A0A0); font-size: 22px; margin-left: 8px; }
+  .local-card { padding: 16px; margin-top: 16px; border-radius: 16px; background-color: var(--app-primary-soft-color, #EFEEFF); }
+  .local-title { color: var(--app-primary-color, #6C63FF); font-size: 14px; font-weight: 600; }
+  .local-text { color: var(--active-color, #A0A0A0); font-size: 11px; line-height: 19px; margin-top: 6px; }
   .local-points { flex-direction: row; margin-top: 11px; }
-  .local-point { padding: 4px 7px; margin-right: 7px; border-radius: 7px; background-color: #FFFFFF90; color: #6C65B4; font-size: 9px; }
-  .version { text-align: center; color: #B1B3BE; font-size: 10px; margin-top: 20px; }
+  .local-point { padding: 4px 7px; margin-right: 7px; border-radius: 7px; background-color: #FFFFFF90; color: var(--app-primary-color, #6C63FF); font-size: 9px; }
+  .version { text-align: center; color: var(--active-color, #A0A0A0); font-size: 10px; margin-top: 20px; }
 </style>

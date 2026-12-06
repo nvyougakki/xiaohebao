@@ -1,7 +1,9 @@
 <script setup lang="ts">
   import { initDatabase } from '@/common/ledger/database'
+  import { syncNativeTheme } from '@/common/theme'
 
   onLaunch(() => {
+    syncNativeTheme()
     initDatabase().catch((error) => {
       console.error('小何包数据库初始化失败', error)
       uni.showModal({
@@ -12,12 +14,32 @@
       })
     })
   })
+
+  onShow(() => {
+    syncNativeTheme()
+  })
+
+  // #ifdef APP-ANDROID || APP-IOS
+  uni.onAppThemeChange(() => {
+    syncNativeTheme()
+  })
+  uni.onOsThemeChange(() => {
+    syncNativeTheme()
+  })
+  // #endif
+  // #ifndef APP-ANDROID || APP-IOS
+  uni.onThemeChange(() => {
+    syncNativeTheme()
+  })
+  // #endif
 </script>
 
 <style>
+  @import "./common/uni.css";
+
   page {
-    background-color: #F6F7FB;
-    color: #303143;
+    background-color: var(--background-color, #F6F7FB);
+    color: var(--text-color, #303143);
     font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "PingFang SC", "Microsoft YaHei", sans-serif;
     font-size: 14px;
   }

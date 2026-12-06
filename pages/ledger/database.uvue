@@ -51,6 +51,7 @@
 
 <script setup lang="ts">
   import { deleteDatabaseFile, getDatabaseError, getDatabasePath, importDatabaseFile, initDatabase, listDatabaseFiles, readSwitchLog, resetDatabaseConnection, switchDatabaseFile } from '@/common/ledger/database'
+  import { syncNativeTheme } from '@/common/theme'
 
   const activePath = ref('')
   const files = ref<string[]>([])
@@ -174,46 +175,49 @@
     })
   }
 
-  onPageShow(() => setup())
+  onPageShow(() => {
+    syncNativeTheme()
+    setup()
+  })
 </script>
 
 <style>
-  page { background-color: #F6F7FB; }
-  .scroll { flex: 1; background-color: #F6F7FB; }
+  page { background-color: var(--background-color, #F6F7FB); }
+  .scroll { flex: 1; background-color: var(--background-color, #F6F7FB); }
   .page { padding: 14px 14px 30px 14px; }
-  .card { padding: 16px; border-radius: 16px; background-color: #FFFFFF; }
-  .error-card { margin-bottom: 12px; background-color: #FFF3F3; }
-  .error-title { color: #D9464F; font-size: 14px; font-weight: 600; }
-  .error-text { color: #8B4A4F; font-size: 11px; line-height: 18px; margin-top: 8px; word-break: break-all; }
-  .retry-button { height: 38px; line-height: 38px; padding: 0; margin-top: 10px; border-radius: 11px; background-color: #E3616C; }
-  .retry-button-active { background-color: #C94F59; }
+  .card { padding: 16px; border-radius: 16px; background-color: var(--list-background-color, #FFFFFF); }
+  .error-card { margin-bottom: 12px; background-color: var(--app-danger-soft-color, #FDECEE); }
+  .error-title { color: var(--app-danger-color, #EF6A75); font-size: 14px; font-weight: 600; }
+  .error-text { color: var(--app-danger-color, #EF6A75); font-size: 11px; line-height: 18px; margin-top: 8px; word-break: break-all; }
+  .retry-button { height: 38px; line-height: 38px; padding: 0; margin-top: 10px; border-radius: 11px; background-color: var(--app-danger-color, #EF6A75); }
+  .retry-button-active { background-color: var(--app-danger-color, #EF6A75); }
   .retry-text { color: #FFFFFF; font-size: 13px; font-weight: 600; line-height: 38px; }
   .card-head { flex-direction: row; align-items: center; justify-content: space-between; }
-  .card-title { color: #303143; font-size: 14px; font-weight: 600; }
-  .card-badge { padding: 3px 8px; border-radius: 8px; background-color: #EFEEFF; color: #625BD0; font-size: 10px; }
-  .path-text { color: #8A8C9C; font-size: 11px; line-height: 18px; margin-top: 8px; word-break: break-all; }
-  .primary-button { height: 42px; line-height: 42px; padding: 0; margin-top: 14px; border-radius: 12px; background-color: #6C63FF; }
-  .primary-button-active { background-color: #584FD8; }
+  .card-title { color: var(--text-color, #333333); font-size: 14px; font-weight: 600; }
+  .card-badge { padding: 3px 8px; border-radius: 8px; background-color: var(--app-primary-soft-color, #EFEEFF); color: var(--app-primary-color, #6C63FF); font-size: 10px; }
+  .path-text { color: var(--active-color, #A0A0A0); font-size: 11px; line-height: 18px; margin-top: 8px; word-break: break-all; }
+  .primary-button { height: 42px; line-height: 42px; padding: 0; margin-top: 14px; border-radius: 12px; background-color: var(--app-primary-color, #6C63FF); }
+  .primary-button-active { background-color: var(--app-primary-dark-color, #584FD8); }
   .primary-button-text { color: #FFFFFF; font-size: 13px; font-weight: 600; line-height: 42px; }
-  .hint { color: #A0A2B0; font-size: 10px; line-height: 17px; margin-top: 8px; }
+  .hint { color: var(--active-color, #A0A0A0); font-size: 10px; line-height: 17px; margin-top: 8px; }
   .list-header { flex-direction: row; align-items: center; justify-content: space-between; margin: 18px 2px 8px 2px; }
-  .list-title { color: #303143; font-size: 15px; font-weight: 600; }
-  .list-caption { color: #A0A2B0; font-size: 10px; }
-  .file-card { border-radius: 16px; overflow: hidden; background-color: #FFFFFF; }
-  .file-row { min-height: 56px; flex-direction: row; align-items: center; padding: 10px 14px; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: #F3F3F7; }
-  .row-active { background-color: #F8F7FF; }
-  .file-icon { width: 36px; height: 36px; border-radius: 11px; background-color: #F0F0F6; align-items: center; justify-content: center; }
-  .file-icon.active { background-color: #EFEEFF; }
-  .file-icon-text { color: #6C63FF; font-size: 11px; font-weight: 600; }
+  .list-title { color: var(--text-color, #333333); font-size: 15px; font-weight: 600; }
+  .list-caption { color: var(--active-color, #A0A0A0); font-size: 10px; }
+  .file-card { border-radius: 16px; overflow: hidden; background-color: var(--list-background-color, #FFFFFF); }
+  .file-row { min-height: 56px; flex-direction: row; align-items: center; padding: 10px 14px; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: var(--border-color, rgba(0, 0, 0, .06)); }
+  .row-active { background-color: var(--app-primary-soft-color, #EFEEFF); }
+  .file-icon { width: 36px; height: 36px; border-radius: 11px; background-color: var(--active-background-color, #F4F4F9); align-items: center; justify-content: center; }
+  .file-icon.active { background-color: var(--app-primary-soft-color, #EFEEFF); }
+  .file-icon-text { color: var(--app-primary-color, #6C63FF); font-size: 11px; font-weight: 600; }
   .file-copy { flex: 1; margin-left: 10px; }
-  .file-name { color: #37384A; font-size: 13px; }
-  .file-tag { color: #AFB1BE; font-size: 10px; margin-top: 3px; }
-  .file-arrow { color: #B7B9C4; font-size: 18px; }
-  .file-delete { color: #E3616C; font-size: 12px; padding: 6px 4px 6px 12px; }
-  .log-card { padding: 12px 14px; border-radius: 16px; background-color: #FFFFFF; }
-  .log-line { color: #70738A; font-size: 11px; line-height: 19px; }
+  .file-name { color: var(--text-color, #333333); font-size: 13px; }
+  .file-tag { color: var(--active-color, #A0A0A0); font-size: 10px; margin-top: 3px; }
+  .file-arrow { color: var(--active-color, #A0A0A0); font-size: 18px; }
+  .file-delete { color: var(--app-danger-color, #EF6A75); font-size: 12px; padding: 6px 4px 6px 12px; }
+  .log-card { padding: 12px 14px; border-radius: 16px; background-color: var(--list-background-color, #FFFFFF); }
+  .log-line { color: var(--active-color, #A0A0A0); font-size: 11px; line-height: 19px; }
   .empty-row { padding: 18px 0; align-items: center; }
-  .empty-text { color: #AFB1BE; font-size: 11px; }
-  .tip-card { padding: 13px 15px; margin-top: 12px; border-radius: 14px; background-color: #EEECFF; }
-  .tip-text { color: #77758C; font-size: 11px; line-height: 18px; }
+  .empty-text { color: var(--active-color, #A0A0A0); font-size: 11px; }
+  .tip-card { padding: 13px 15px; margin-top: 12px; border-radius: 14px; background-color: var(--app-primary-soft-color, #EFEEFF); }
+  .tip-text { color: var(--active-color, #A0A0A0); font-size: 11px; line-height: 18px; }
 </style>

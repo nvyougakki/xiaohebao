@@ -87,6 +87,7 @@
   import { deleteAccount, deleteRecord, deleteTransfer, getAccount, getAccountRecords, getAccountTransfers, getLeafAccounts, getGroupAccounts, initDatabase, renameAccount, setAccountBalance, moveAccountToGroup } from '@/common/ledger/database'
   import { currentDate, formatMoney, summarize } from '@/common/ledger/model'
   import type { Account, LedgerRecord, Transfer } from '@/common/ledger/model'
+  import { syncNativeTheme } from '@/common/theme'
 
   const accountId = ref(0)
   const account = ref<Account>({ id: 0, name: '', balance: 0, icon: '账', color: '#6C63FF', isDefault: false })
@@ -321,16 +322,17 @@
     loadData()
   })
   onPageShow(() => {
+    syncNativeTheme()
     if (accountId.value > 0) loadData()
   })
 </script>
 
 <style>
-  page { background-color: #F6F7FB; }
-  .root { flex: 1; background-color: #F6F7FB; }
+  page { background-color: var(--background-color, #F6F7FB); }
+  .root { flex: 1; background-color: var(--background-color, #F6F7FB); }
   .scroll { flex: 1; }
   .body { padding: 12px 14px 30px 14px; }
-  .balance-card { padding: 16px 18px; border-radius: 20px; background-image: linear-gradient(to bottom right, #625BF6, #8A7BF0); }
+  .balance-card { padding: 16px 18px; border-radius: 20px; background-image: linear-gradient(to bottom right, var(--app-card-gradient-start, #625BF6), var(--app-card-gradient-end, #8A7BF0)); }
   .balance-head { flex-direction: row; align-items: center; }
   .account-icon { width: 38px; height: 38px; border-radius: 12px; align-items: center; justify-content: center; }
   .account-icon-text { color: #FFFFFF; font-size: 16px; font-weight: 600; }
@@ -343,9 +345,9 @@
   .balance-currency { color: #FFFFFF; font-size: 18px; margin-right: 4px; }
   .balance-value { color: #FFFFFF; font-size: 30px; font-weight: 600; }
   .action-row { flex-direction: row; margin-top: 12px; }
-  .primary-button { flex: 1; height: 34px; line-height: 34px; padding: 0; border-radius: 17px; background-color: #FFFFFF; }
-  .primary-button-active { background-color: #EFEEFF; }
-  .primary-button-text { color: #5C54D9; font-size: 12px; font-weight: 600; line-height: 34px; }
+  .primary-button { flex: 1; height: 34px; line-height: 34px; padding: 0; border-radius: 17px; background-color: var(--list-background-color, #FFFFFF); }
+  .primary-button-active { background-color: var(--app-primary-soft-color, #EFEEFF); }
+  .primary-button-text { color: var(--app-primary-color, #6C63FF); font-size: 12px; font-weight: 600; line-height: 34px; }
   .modify-button { flex: 1; height: 34px; line-height: 34px; padding: 0; margin-left: 10px; border-radius: 17px; background-color: #FFFFFF2E; }
   .modify-button-active { background-color: #FFFFFF18; }
   .modify-button-text { color: #FFFFFF; font-size: 12px; font-weight: 500; line-height: 34px; }
@@ -355,35 +357,35 @@
   .stat-value { color: #FFFFFF; font-size: 12px; font-weight: 500; margin-top: 4px; }
   .stat-divider { width: 1px; height: 22px; background-color: #FFFFFF24; align-self: center; }
   .list-header { flex-direction: row; align-items: center; justify-content: space-between; margin: 18px 2px 8px 2px; }
-  .list-title { color: #303143; font-size: 15px; font-weight: 600; }
-  .list-caption { color: #A0A2B0; font-size: 10px; }
+  .list-title { color: var(--text-color, #333333); font-size: 15px; font-weight: 600; }
+  .list-caption { color: var(--active-color, #A0A0A0); font-size: 10px; }
   .empty-state { align-items: center; padding: 36px 20px 16px 20px; }
-  .empty-icon { width: 52px; height: 52px; align-items: center; justify-content: center; border-radius: 18px; background-color: #EAE9FA; }
-  .empty-icon-text { color: #7770D8; font-size: 20px; }
-  .empty-title { color: #515366; font-size: 13px; margin-top: 14px; }
-  .empty-desc { color: #A0A2B0; font-size: 11px; margin-top: 7px; }
+  .empty-icon { width: 52px; height: 52px; align-items: center; justify-content: center; border-radius: 18px; background-color: var(--app-primary-soft-color, #EFEEFF); }
+  .empty-icon-text { color: var(--app-primary-color, #6C63FF); font-size: 20px; }
+  .empty-title { color: var(--text-color, #333333); font-size: 13px; margin-top: 14px; }
+  .empty-desc { color: var(--active-color, #A0A0A0); font-size: 11px; margin-top: 7px; }
   .mask { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: #00000055; }
-  .sheet { position: absolute; left: 0; right: 0; bottom: 0; padding: 20px 18px calc(20px + var(--uni-safe-area-inset-bottom)) 18px; border-top-left-radius: 24px; border-top-right-radius: 24px; background-color: #FFFFFF; }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; padding: 20px 18px calc(20px + var(--uni-safe-area-inset-bottom)) 18px; border-top-left-radius: 24px; border-top-right-radius: 24px; background-color: var(--list-background-color, #FFFFFF); }
   .sheet-head { flex-direction: row; align-items: center; justify-content: space-between; }
-  .sheet-title { color: #2C2D3E; font-size: 17px; font-weight: 600; }
-  .sheet-close { color: #B1B3BE; font-size: 26px; line-height: 26px; padding: 0 4px; }
-  .field-label { color: #777A8D; font-size: 12px; margin-top: 18px; }
-  .field-box { height: 50px; flex-direction: row; align-items: center; margin-top: 8px; padding: 0 14px; border-radius: 13px; background-color: #F6F6FA; }
-  .field-currency { color: #4C4E61; font-size: 17px; margin-right: 7px; }
-  .field-input { flex: 1; height: 48px; color: #303143; font-size: 15px; }
-  .field-placeholder { color: #B3B5C0; }
+  .sheet-title { color: var(--text-color, #333333); font-size: 17px; font-weight: 600; }
+  .sheet-close { color: var(--active-color, #A0A0A0); font-size: 26px; line-height: 26px; padding: 0 4px; }
+  .field-label { color: var(--active-color, #A0A0A0); font-size: 12px; margin-top: 18px; }
+  .field-box { height: 50px; flex-direction: row; align-items: center; margin-top: 8px; padding: 0 14px; border-radius: 13px; background-color: var(--active-background-color, #F4F4F9); }
+  .field-currency { color: var(--text-color, #333333); font-size: 17px; margin-right: 7px; }
+  .field-input { flex: 1; height: 48px; color: var(--text-color, #333333); font-size: 15px; }
+  .field-placeholder { color: var(--active-color, #A0A0A0); }
   .balance-input { font-size: 20px; font-weight: 600; }
-  .field-hint { color: #AFB1BE; font-size: 10px; margin-top: 8px; }
-  .record-option { flex-direction: row; align-items: center; margin-top: 14px; padding: 12px; border-radius: 13px; background-color: #F8F8FC; }
-  .record-checkbox { width: 20px; height: 20px; border-radius: 6px; border-width: 1px; border-style: solid; border-color: #C6C7D2; align-items: center; justify-content: center; background-color: #FFFFFF; }
-  .record-checkbox.checked { border-color: #6C63FF; background-color: #6C63FF; }
+  .field-hint { color: var(--active-color, #A0A0A0); font-size: 10px; margin-top: 8px; }
+  .record-option { flex-direction: row; align-items: center; margin-top: 14px; padding: 12px; border-radius: 13px; background-color: var(--active-background-color, #F4F4F9); }
+  .record-checkbox { width: 20px; height: 20px; border-radius: 6px; border-width: 1px; border-style: solid; border-color: var(--border-color, rgba(0, 0, 0, .06)); align-items: center; justify-content: center; background-color: var(--list-background-color, #FFFFFF); }
+  .record-checkbox.checked { border-color: var(--app-primary-color, #6C63FF); background-color: var(--app-primary-color, #6C63FF); }
   .record-check { color: #FFFFFF; font-size: 13px; font-weight: 600; line-height: 18px; }
   .record-copy { flex: 1; margin-left: 10px; }
-  .record-title { color: #3A3B4D; font-size: 13px; }
-  .record-desc { color: #9295A5; font-size: 10px; margin-top: 4px; }
-  .sheet-save { height: 48px; line-height: 48px; padding: 0; margin-top: 16px; border-radius: 15px; background-color: #6C63FF; }
-  .sheet-save-active { background-color: #584FD8; }
+  .record-title { color: var(--text-color, #333333); font-size: 13px; }
+  .record-desc { color: var(--active-color, #A0A0A0); font-size: 10px; margin-top: 4px; }
+  .sheet-save { height: 48px; line-height: 48px; padding: 0; margin-top: 16px; border-radius: 15px; background-color: var(--app-primary-color, #6C63FF); }
+  .sheet-save-active { background-color: var(--app-primary-dark-color, #584FD8); }
   .sheet-save-text { color: #FFFFFF; font-size: 15px; font-weight: 600; line-height: 48px; }
   .sheet-delete { height: 42px; line-height: 42px; padding: 0; margin-top: 8px; background-color: transparent; }
-  .sheet-delete-text { color: #E3616C; font-size: 13px; line-height: 42px; }
+  .sheet-delete-text { color: var(--app-danger-color, #EF6A75); font-size: 13px; line-height: 42px; }
 </style>
