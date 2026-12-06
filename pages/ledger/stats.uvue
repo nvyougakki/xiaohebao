@@ -9,9 +9,7 @@
       </view>
       <view class="time-row">
         <text class="time-arrow" @click="step(-1)">‹</text>
-        <picker mode="date" :fields="pickerFields" :value="pickerValue" @change="onPick">
-          <view class="time-picker"><text class="time-text">{{ periodLabel }}</text></view>
-        </picker>
+        <ledger-date-time-picker :value="pickerValue" :mode="unit == 'month' ? 'month' : 'year'" :no-margin="true" :title="unit == 'month' ? '选择月份' : '选择年份'" @change="onPickValue" />
         <text class="time-arrow" @click="step(1)">›</text>
       </view>
       <view class="type-tabs">
@@ -112,7 +110,6 @@
   const expenseCategories = ref<Category[]>([])
   const keyword = ref('')
 
-  const pickerFields = computed((): string => unit.value == 'month' ? 'month' : 'year')
   const pickerValue = computed((): string => unit.value == 'month' ? selectedMonth.value : `${selectedYear.value}`)
   const periodLabel = computed((): string => unit.value == 'month' ? monthTitle(selectedMonth.value) : `${selectedYear.value}年`)
   const totalLabel = computed((): string => {
@@ -330,23 +327,22 @@
     loadData()
   }
 
-  function onPick(event: UniPickerChangeEvent): void {
-    const value = (event.detail.value as string).replace('/', '-')
+  function onPickValue(value: string): void {
     if (unit.value == 'year') {
-      selectedYear.value = parseInt(value.substring(0, 4))
-      selectedMonth.value = `${selectedYear.value}-${pad2(parseInt(selectedMonth.value.substring(5, 7)))}`
+      const year = parseInt(value.substring(0, 4))
+      if (year == selectedYear.value) return
+      selectedYear.value = year
+      selectedMonth.value = `${year}-${pad2(parseInt(selectedMonth.value.substring(5, 7)))}`
       loadData()
       return
     }
     const parts = value.split('-')
-    if (parts.length >= 2) {
-      selectedMonth.value = `${parts[0]}-${pad2(parseInt(parts[1]))}`
-      const year = parseInt(parts[0])
-      if (year != selectedYear.value) {
-        selectedYear.value = year
-        loadData()
-      }
-    }
+    if (parts.length < 2) return
+    const month = `${parts[0]}-${pad2(parseInt(parts[1]))}`
+    if (month == selectedMonth.value) return
+    selectedMonth.value = month
+    selectedYear.value = parseInt(parts[0])
+    loadData()
   }
 
   function setUnit(next: 'month' | 'year'): void {

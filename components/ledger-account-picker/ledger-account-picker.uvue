@@ -1,0 +1,234 @@
+<template>
+  <view class="acp-root" :class="{ 'acp-fit': fit }">
+    <view class="acp-trigger" :class="{ 'acp-trigger-field': variant == 'field', 'acp-trigger-flat': noMargin, 'acp-trigger-active': variant == 'chip' }" hover-class="acp-hover" @click="open">
+      <view v-if="selectedAccount != null" class="acp-trigger-icon" :style="{ backgroundColor: selectedAccount.color + '18' }">
+        <text class="acp-trigger-icon-text" :style="{ color: selectedAccount.color }">{{ selectedAccount.icon }}</text>
+      </view>
+      <text class="acp-trigger-text" :class="{ 'acp-trigger-placeholder': selectedAccount == null }">{{ prefix }}{{ triggerText }}</text>
+      <text class="acp-trigger-arrow">›</text>
+    </view>
+
+    <view v-if="visible" class="acp-mask" @click="close"></view>
+    <view v-if="visible" class="acp-sheet">
+      <view class="acp-sheet-head">
+        <text class="acp-sheet-title">{{ title }}</text>
+        <text class="acp-sheet-close" @click="close">×</text>
+      </view>
+
+      <scroll-view class="acp-sheet-scroll" direction="vertical" :show-scrollbar="false">
+        <view class="acp-section">
+          <text class="acp-section-title">常用账户</text>
+          <view class="acp-common-row">
+            <view v-for="item in commonAccounts" :key="item.id" class="acp-common-chip" :class="{ active: item.id == currentId }" hover-class="acp-common-chip-hover" @click="chooseAccount(item)">
+              <text class="acp-common-chip-text" :class="{ active: item.id == currentId }">{{ item.name }}</text>
+            </view>
+          </view>
+          <text v-if="commonAccounts.length == 0" class="acp-section-empty">还没有账户，请先到账户页添加</text>
+        </view>
+
+        <view class="acp-section">
+          <text class="acp-section-title">全部账户 · 按首字分组</text>
+          <view v-if="allowNone" class="acp-row acp-none-row" hover-class="acp-hover" @click="chooseNone">
+            <text class="acp-none-text">{{ noneText }}</text>
+          </view>
+          <view v-for="group in groups" :key="group.letter" class="acp-group">
+            <text class="acp-group-letter">{{ group.letter }}</text>
+            <view v-for="item in group.items" :key="item.id" class="acp-row" hover-class="acp-hover" @click="chooseAccount(item)">
+              <view class="acp-row-icon" :style="{ backgroundColor: item.color + '18' }">
+                <text class="acp-row-icon-text" :style="{ color: item.color }">{{ item.icon }}</text>
+              </view>
+              <view class="acp-row-copy">
+                <text class="acp-row-name">{{ item.name }}</text>
+                <text v-if="showBalance" class="acp-row-balance">¥{{ money(item.balance) }}</text>
+                <text v-else class="acp-row-balance">{{ item.isDefault ? '默认账户' : item.isGroup ? '一级分组' : '二级账户' }}</text>
+              </view>
+              <view v-if="item.id == currentId" class="acp-check"><text class="acp-check-text">✓</text></view>
+            </view>
+          </view>
+        </view>
+      </scroll-view>
+    </view>
+  </view>
+</template>
+
+<script setup lang="ts">
+  import { formatMoney } from '@/common/ledger/model'
+  import type { Account } from '@/common/ledger/model'
+
+  type AccountGroup = { letter: string, items: Account[] }
+
+  const INITIAL_MAP: Record<string, string> = {
+    '现': 'X', '微': 'W', '支': 'Z', '银': 'Y', '花': 'H', '信': 'X',
+    '储': 'C', '工': 'G', '建': 'J', '农': 'N', '中': 'Z', '平': 'P',
+    '招': 'Z', '交': 'J', '邮': 'Y', '卡': 'K', '钞': 'C', '钱': 'Q',
+    '备': 'B', '其': 'Q', '零': 'L'
+  }
+
+  const props = defineProps({
+    accounts: { type: Array as PropType<Account[]>, default: (): Account[] => [] },
+    value: { type: Number, default: 0 },
+    title: { type: String, default: '选择账户' },
+    placeholder: { type: String, default: '请选择账户' },
+    prefix: { type: String, default: '' },
+    variant: { type: String, default: 'chip' },
+    fit: { type: Boolean, default: false },
+    noMargin: { type: Boolean, default: false },
+    showBalance: { type: Boolean, default: true },
+    allowNone: { type: Boolean, default: false },
+    noneText: { type: String, default: '不设置（独立账户）' }
+  })
+  const emit = defineEmits(['change'])
+
+  const visible = ref(false)
+  const currentId = ref(0)
+
+  function money(cents: number): string {
+    return formatMoney(cents)
+  }
+
+  function findAccount(id: number): Account | null {
+    const list = props.accounts
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].id == id) return list[i]
+    }
+    return null
+  }
+
+  function defaultId(): number {
+    const list = props.accounts
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].isDefault) return list[i].id
+    }
+    return list.length > 0 ? list[0].id : 0
+  }
+
+  const selectedAccount = computed((): Account | null => findAccount(currentId.value))
+  const triggerText = computed((): string => {
+    const account = selectedAccount.value
+    return account == null ? props.placeholder : account.name
+  })
+
+  const commonAccounts = computed((): Account[] => {
+    const result: Account[] = []
+    const list = props.accounts
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].isDefault) result.push(list[i])
+    }
+    for (let i = 0; i < list.length && result.length < 4; i++) {
+      if (result.indexOf(list[i]) < 0) result.push(list[i])
+    }
+    return result
+  })
+
+  function initialOf(name: string): string {
+    if (name.length == 0) return '#'
+    const first = name.substring(0, 1)
+    const upper = first.toUpperCase()
+    if (upper >= 'A' && upper <= 'Z') return upper
+    if (INITIAL_MAP[first] != null) return INITIAL_MAP[first]
+    return first
+  }
+
+  function orderKey(letter: string): number {
+    const code = letter.charCodeAt(0)
+    if (code >= 65 && code <= 90) return code
+    if (code >= 97 && code <= 122) return code - 32
+    return 1000 + code
+  }
+
+  const groups = computed((): AccountGroup[] => {
+    const result: AccountGroup[] = []
+    const list = props.accounts
+    for (let i = 0; i < list.length; i++) {
+      const item = list[i]
+      const letter = initialOf(item.name)
+      let group: AccountGroup | null = null
+      for (let j = 0; j < result.length; j++) {
+        if (result[j].letter == letter) {
+          group = result[j]
+          break
+        }
+      }
+      if (group == null) {
+        group = { letter: letter, items: [] }
+        result.push(group)
+      }
+      group.items.push(item)
+    }
+    result.sort((a: AccountGroup, b: AccountGroup): number => orderKey(a.letter) - orderKey(b.letter))
+    return result
+  })
+
+  watch((): number => props.value, (value: number): void => {
+    currentId.value = value
+  })
+
+  watch((): Account[] => props.accounts, (): void => {
+    if (currentId.value == 0 || findAccount(currentId.value) == null) {
+      currentId.value = defaultId()
+    }
+  })
+
+  function open(): void {
+    currentId.value = props.value > 0 ? props.value : defaultId()
+    visible.value = true
+  }
+
+  function close(): void {
+    visible.value = false
+  }
+
+  function chooseAccount(item: Account): void {
+    currentId.value = item.id
+    emit('change', item.id)
+    close()
+  }
+
+  function chooseNone(): void {
+    currentId.value = 0
+    emit('change', 0)
+    close()
+  }
+</script>
+
+<style>
+  .acp-root { flex-direction: column; }
+  .acp-fit { width: 100%; }
+  .acp-trigger { height: 28px; min-height: 28px; flex-direction: row; align-items: center; padding: 0 11px; margin-right: 7px; border-radius: 14px; background-color: #F4F4F9; flex-shrink: 0; }
+  .acp-trigger-active { background-color: #F4F4F9; }
+  .acp-hover { background-color: #EDECF6; }
+  .acp-trigger-field { height: 48px; min-height: 48px; padding: 0 14px; margin-top: 8px; margin-right: 0; border-radius: 13px; background-color: #F6F6FA; }
+  .acp-trigger-flat { margin-top: 0; }
+  .acp-trigger-icon { width: 18px; height: 18px; border-radius: 6px; align-items: center; justify-content: center; margin-right: 6px; }
+  .acp-trigger-icon-text { font-size: 10px; font-weight: 600; }
+  .acp-trigger-text { flex: 1; color: #55576B; font-size: 12px; }
+  .acp-trigger-placeholder { color: #B3B5C0; }
+  .acp-trigger-arrow { color: #A6A8B6; font-size: 16px; margin-left: 6px; }
+  .acp-mask { position: fixed; left: 0; top: 0; right: 0; bottom: 0; background-color: #00000055; z-index: 60; }
+  .acp-sheet { position: fixed; left: 0; right: 0; bottom: 0; height: 520px; z-index: 61; padding: 18px 16px calc(16px + var(--uni-safe-area-inset-bottom)) 16px; border-top-left-radius: 24px; border-top-right-radius: 24px; background-color: #FFFFFF; }
+  .acp-sheet-head { flex-direction: row; align-items: center; justify-content: space-between; }
+  .acp-sheet-title { color: #2C2D3E; font-size: 17px; font-weight: 600; }
+  .acp-sheet-close { color: #B1B3BE; font-size: 26px; line-height: 26px; padding: 0 4px; }
+  .acp-sheet-scroll { flex: 1; margin-top: 12px; }
+  .acp-section { margin-bottom: 18px; }
+  .acp-section-title { color: #9295A5; font-size: 11px; margin-bottom: 8px; }
+  .acp-section-empty { color: #B3B5C0; font-size: 11px; }
+  .acp-common-row { flex-direction: row; flex-wrap: wrap; }
+  .acp-common-chip { padding: 7px 13px; margin-right: 8px; margin-bottom: 8px; border-radius: 14px; background-color: #F4F4F9; }
+  .acp-common-chip.active { background-color: #6C63FF; }
+  .acp-common-chip-hover { background-color: #E9E7FF; }
+  .acp-common-chip-text { color: #55576B; font-size: 12px; }
+  .acp-common-chip-text.active { color: #FFFFFF; font-weight: 600; }
+  .acp-group { margin-bottom: 6px; }
+  .acp-group-letter { color: #6C63FF; font-size: 11px; font-weight: 600; padding: 6px 4px 4px 4px; }
+  .acp-row { min-height: 46px; flex-direction: row; align-items: center; padding: 6px 8px; border-radius: 12px; }
+  .acp-row-icon { width: 30px; height: 30px; border-radius: 10px; align-items: center; justify-content: center; }
+  .acp-row-icon-text { font-size: 12px; font-weight: 600; }
+  .acp-row-copy { flex: 1; margin-left: 9px; flex-direction: column; }
+  .acp-row-name { color: #37384A; font-size: 13px; font-weight: 500; }
+  .acp-row-balance { color: #A0A2B0; font-size: 10px; margin-top: 2px; }
+  .acp-check { width: 20px; height: 20px; border-radius: 10px; background-color: #6C63FF; align-items: center; justify-content: center; }
+  .acp-check-text { color: #FFFFFF; font-size: 12px; font-weight: 600; }
+  .acp-none-row { background-color: #F6F6FA; }
+  .acp-none-text { color: #777A8D; font-size: 12px; }
+</style>

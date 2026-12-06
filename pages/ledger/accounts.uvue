@@ -22,6 +22,7 @@
 
       <view class="list-header">
         <text class="list-title">我的账户</text>
+        <text class="list-caption">共 {{ leafAccounts.length }} 个</text>
       </view>
 
       <view class="account-list">
@@ -44,7 +45,7 @@
               <text class="account-balance" :class="{ minus: child.balance < 0 }">¥{{ formatMoney(child.balance) }}</text>
               <text class="account-arrow">›</text>
             </view>
-            <view v-if="group.count == 0" class="child-empty"><text class="child-empty-text">还没有二级账户</text></view>
+            <view v-if="group.count == 0" class="child-empty"><text class="child-empty-text">还没有二级账户，点右上角「＋ 新增」添加</text></view>
             <view class="group-footer"><text class="group-delete" @click="removeGroup(group.id, group.name)">删除这个一级账户</text></view>
           </view>
         </view>
@@ -65,12 +66,21 @@
           </view>
         </view>
 
-        <view v-if="accounts.length == 0" class="account-empty"><text class="account-empty-text">还没有账户，点击上方新增</text></view>
+        <view v-if="accounts.length == 0" class="account-empty"><text class="account-empty-text">还没有账户，点右上角「＋ 新增」开始</text></view>
       </view>
 
       <view class="tip-card">
-        <text class="tip-title">一级账户用于归类</text>
-        <text class="tip-text">例如「网络账户」下面放微信钱包、支付宝，「信用卡」下面放蚂蚁花呗。记账和转账时选择的是二级账户，余额也记在二级账户上，一级账户显示下面所有账户的合计。</text>
+        <text class="tip-title">为什么要分一级和二级账户？</text>
+        <text class="tip-text">一级账户只用于归类，例如「网络账户」下放微信钱包和支付宝。记账和转账时选择二级账户，余额也记在二级账户上，一级账户帮你汇总显示。</text>
+      </view>
+
+      <view class="reimburse-card" hover-class="reimburse-card-active" @click="openReimbursement">
+        <view class="reimburse-icon"><text class="reimburse-icon-text">销</text></view>
+        <view class="reimburse-copy">
+          <text class="reimburse-title">待报销</text>
+          <text class="reimburse-desc">{{ pendingSummary }}</text>
+        </view>
+        <text class="reimburse-arrow">›</text>
       </view>
     </view>
   </scroll-view>
@@ -94,9 +104,7 @@
 
     <template v-if="levelIndex == 1">
       <text class="field-label">所属一级账户</text>
-      <picker :range="groupNames" :value="groupIndex" @change="changeGroup">
-        <view class="field-box picker-box"><text class="field-text">{{ groupNames.length > 0 ? groupNames[groupIndex < groupNames.length ? groupIndex : 0] : '请先创建一级账户' }}</text><text class="field-arrow">›</text></view>
-      </picker>
+      <ledger-account-picker :accounts="groupAccounts" :value="groupId" variant="field" :fit="true" :show-balance="false" title="选择一级账户" placeholder="请先创建一级账户" @change="changeGroup" />
       <text class="field-label">初始余额</text>
       <view class="field-box">
         <text class="field-currency">¥</text>
@@ -113,15 +121,16 @@
 <script setup lang="ts">
   import { addAccount, deleteAccount, getAccounts, getAllRecords, initDatabase } from '@/common/ledger/database'
   import { CATEGORY_COLORS, formatMoney } from '@/common/ledger/model'
-  import type { Account } from '@/common/ledger/model'
+  import type { Account, LedgerRecord } from '@/common/ledger/model'
 
   const accounts = ref<Account[]>([])
   const recordCount = ref(0)
+  const pendingRecords = ref<LedgerRecord[]>([])
   const showCreate = ref(false)
   const nameText = ref('')
   const balanceText = ref('')
   const levelIndex = ref(0)
-  const groupIndex = ref(0)
+  const groupId = ref(0)
   const expandedIds = ref<number[]>([])
   const expandInitialized = ref(false)
   const EXPAND_CACHE_KEY = 'account_group_expanded'
@@ -211,17 +220,18 @@
     }
     return result
   })
-  const groupNames = computed((): string[] => {
-    const result: string[] = []
-    const list = groupAccounts.value
-    for (let i = 0; i < list.length; i++) result.push(list[i].name)
-    return result
-  })
   const totalText = computed((): string => {
     let total = 0
     const list = leafAccounts.value
     for (let i = 0; i < list.length; i++) total += list[i].balance
     return formatMoney(total)
+  })
+  const pendingSummary = computed((): string => {
+    const count = pendingRecords.value.length
+    if (count == 0) return '暂无待报销账单，点此查看'
+    let total = 0
+    for (let i = 0; i < count; i++) total += pendingRecords.value[i].amount
+    return `${count} 笔待报销 · ¥${formatMoney(total)}`
   })
 
   function toggleGroup(groupId: number): void {
@@ -253,6 +263,11 @@
       }
       const records = await getAllRecords()
       recordCount.value = records.length
+      const pending: LedgerRecord[] = []
+      for (let i = 0; i < records.length; i++) {
+        if (records[i].reimburseStatus == 1) pending.push(records[i])
+      }
+      pendingRecords.value = pending
     } catch (error) {
       console.error('读取账户失败', error)
       uni.showToast({ title: '账户读取失败', icon: 'none' })
@@ -263,7 +278,7 @@
     nameText.value = ''
     balanceText.value = ''
     levelIndex.value = groupAccounts.value.length > 0 ? 1 : 0
-    groupIndex.value = 0
+    groupId.value = groupAccounts.value.length > 0 ? groupAccounts.value[0].id : 0
     showCreate.value = true
   }
 
@@ -279,8 +294,8 @@
     levelIndex.value = 1
   }
 
-  function changeGroup(event: UniPickerChangeEvent): void {
-    groupIndex.value = Number(event.detail.value)
+  function changeGroup(id: number): void {
+    groupId.value = id
   }
 
   async function createAccount(): Promise<void> {
@@ -305,7 +320,7 @@
         uni.showToast({ title: '请先创建一级账户', icon: 'none' })
         return
       }
-      parentId = groups[groupIndex.value < groups.length ? groupIndex.value : 0].id
+      parentId = groupId.value > 0 ? groupId.value : groups[0].id
       const balance = Number(balanceText.value)
       if (balanceText.value.trim().length == 0 || isNaN(balance)) {
         uni.showToast({ title: '请输入有效余额', icon: 'none' })
@@ -357,6 +372,10 @@
     uni.navigateTo({ url: `/pages/ledger/account-detail?id=${id}` })
   }
 
+  function openReimbursement(): void {
+    uni.navigateTo({ url: '/pages/ledger/reimbursement' })
+  }
+
   let lastBackTime = 0
 
   onBackPress((options: OnBackPressOptions): boolean | null => {
@@ -393,8 +412,17 @@
   .total-value { color: #FFFFFF; font-size: 32px; font-weight: 600; margin-top: 6px; }
   .total-meta { flex-direction: row; justify-content: space-between; margin-top: 10px; }
   .total-meta-text { color: #E7E5FF; font-size: 10px; }
+  .reimburse-card { min-height: 62px; flex-direction: row; align-items: center; padding: 10px 14px; margin-top: 10px; border-radius: 14px; background-color: #FFFFFF; }
+  .reimburse-card-active { background-color: #F8F7FF; }
+  .reimburse-icon { width: 34px; height: 34px; border-radius: 11px; background-color: #FFF3E2; align-items: center; justify-content: center; }
+  .reimburse-icon-text { color: #D98A1F; font-size: 14px; font-weight: 600; }
+  .reimburse-copy { flex: 1; margin-left: 10px; }
+  .reimburse-title { color: #37384A; font-size: 13px; font-weight: 600; }
+  .reimburse-desc { color: #9295A5; font-size: 11px; margin-top: 3px; }
+  .reimburse-arrow { color: #B7B9C4; font-size: 18px; margin-left: 6px; }
   .list-header { flex-direction: row; align-items: center; justify-content: space-between; margin: 18px 2px 8px 2px; }
   .list-title { color: #303143; font-size: 15px; font-weight: 600; }
+  .list-caption { color: #A0A2B0; font-size: 11px; }
   .account-list { border-radius: 16px; }
   .group-card { margin-bottom: 7px; border-radius: 14px; background-color: #FFFFFF; overflow: hidden; }
   .leaf-card { margin-bottom: 7px; border-radius: 14px; background-color: #FFFFFF; overflow: hidden; }

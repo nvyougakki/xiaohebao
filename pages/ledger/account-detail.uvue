@@ -46,7 +46,7 @@
     </scroll-view>
 
     <view v-if="showEditor" class="mask" @click="closeEditor"></view>
-    <view v-if="showEditor" class="sheet" :style="{ transform: 'translateY(-' + keyboardHeight + 'px)' }">
+    <view v-if="showEditor" class="sheet" :style="keyboardHeight > 0 ? { transform: 'translateY(-' + keyboardHeight + 'px)' } : {}">
       <view class="sheet-head">
         <text class="sheet-title">{{ editingBalance ? '修改余额' : '账户设置' }}</text>
         <text class="sheet-close" @click="closeEditor">×</text>
@@ -59,9 +59,7 @@
         </view>
 
         <text class="field-label">所属一级账户</text>
-        <picker :range="groupNames" :value="parentGroupIndex" @change="changeParentGroup">
-          <view class="field-box picker-box"><text class="field-text">{{ groupNames.length > 0 ? groupNames[parentGroupIndex < groupNames.length ? parentGroupIndex : 0] : '独立账户（不属于任何一级）' }}</text><text class="field-arrow">›</text></view>
-        </picker>
+        <ledger-account-picker :accounts="groupAccounts" :value="parentGroupId" variant="field" :fit="true" :show-balance="false" :allow-none="true" title="选择一级账户" placeholder="独立账户（不属于任何一级）" none-text="独立账户（不属于任何一级）" @change="changeParentGroup" />
       </template>
 
       <text class="field-label">{{ editingBalance ? '新的余额' : '账户余额' }}</text>
@@ -99,16 +97,10 @@
   const editingBalance = ref(false)
   const nameText = ref('')
   const balanceInput = ref('')
-  const parentGroupIndex = ref(0)
+  const parentGroupId = ref(0)
   const groupAccounts = ref<Account[]>([])
   const recordBalanceChange = ref(true)
   const keyboardHeight = ref(0)
-
-  const groupNames = computed((): string[] => {
-    const result: string[] = []
-    for (let i = 0; i < groupAccounts.value.length; i++) result.push(groupAccounts.value[i].name)
-    return result
-  })
 
   const balanceText = computed((): string => formatMoney(account.value.balance))
   const summary = computed(() => summarize(records.value))
@@ -152,19 +144,12 @@
     recordBalanceChange.value = true
     keyboardHeight.value = 0
     // 找到当前账户所属的一级账户
-    const currentParentId = account.value.parentId ?? 0
-    parentGroupIndex.value = 0
-    for (let i = 0; i < groupAccounts.value.length; i++) {
-      if (groupAccounts.value[i].id == currentParentId) {
-        parentGroupIndex.value = i
-        break
-      }
-    }
+    parentGroupId.value = account.value.parentId ?? 0
     showEditor.value = true
   }
 
-  function changeParentGroup(event: UniPickerChangeEvent): void {
-    parentGroupIndex.value = Number(event.detail.value)
+  function changeParentGroup(id: number): void {
+    parentGroupId.value = id
   }
 
   function closeEditor(): void {
@@ -203,9 +188,7 @@
         }
       }
       // 处理所属一级账户变更
-      const newParentId = groupAccounts.value.length > 0
-        ? groupAccounts.value[parentGroupIndex.value < groupAccounts.value.length ? parentGroupIndex.value : 0].id
-        : 0
+      const newParentId = parentGroupId.value
       const oldParentId = account.value.parentId ?? 0
       if (newParentId != oldParentId) {
         try {

@@ -1,0 +1,351 @@
+<template>
+  <view class="dtp-root">
+    <view class="dtp-trigger" :class="{ 'dtp-trigger-flat': noMargin }" hover-class="dtp-hover" @click="open">
+      <text class="dtp-trigger-text">{{ triggerDisplay }}</text>
+      <text class="dtp-trigger-arrow">›</text>
+    </view>
+
+    <view v-if="visible" class="dtp-mask" @click="close"></view>
+    <view v-if="visible" class="dtp-sheet">
+      <view class="dtp-sheet-head">
+        <text class="dtp-sheet-title">{{ title }}</text>
+        <text class="dtp-sheet-close" @click="close">×</text>
+      </view>
+
+      <view v-if="mode == 'datetime'" class="dtp-tabs">
+        <view class="dtp-tab" :class="{ active: tab == 'time' }" hover-class="dtp-tab-hover" @click="switchTab('time')"><text class="dtp-tab-text" :class="{ active: tab == 'time' }">时间</text></view>
+        <view class="dtp-tab" :class="{ active: tab == 'date' }" hover-class="dtp-tab-hover" @click="switchTab('date')"><text class="dtp-tab-text" :class="{ active: tab == 'date' }">日期</text></view>
+      </view>
+      <view v-if="mode == 'datetime' && tab == 'time'" class="dtp-wheel-row">
+        <view class="dtp-wheel-indicator"></view>
+        <scroll-view class="dtp-wheel dtp-wheel-date-col" direction="vertical" :show-scrollbar="false" :scroll-top="dateScrollTop" @scrollend="onDateScrollEnd">
+          <view class="dtp-wheel-pad"></view>
+          <view class="dtp-wheel-pad"></view>
+          <view v-for="item in dateOptions" :key="item.key" class="dtp-wheel-item" :class="{ active: item.key == selectedDateKey }">
+            <text class="dtp-wheel-date" :class="{ active: item.key == selectedDateKey }">{{ item.mainLabel }} {{ item.weekLabel }}</text>
+          </view>
+          <view class="dtp-wheel-pad"></view>
+        </scroll-view>
+        <scroll-view class="dtp-wheel dtp-wheel-small-col" direction="vertical" :show-scrollbar="false" :scroll-top="hourScrollTop" @scrollend="onHourScrollEnd">
+          <view class="dtp-wheel-pad"></view>
+          <view class="dtp-wheel-pad"></view>
+          <view v-for="item in hourOptions" :key="item" class="dtp-wheel-item" :class="{ active: item == hour }"><text class="dtp-wheel-text" :class="{ active: item == hour }">{{ item }}时</text></view>
+          <view class="dtp-wheel-pad"></view>
+        </scroll-view>
+        <scroll-view class="dtp-wheel dtp-wheel-small-col" direction="vertical" :show-scrollbar="false" :scroll-top="minuteScrollTop" @scrollend="onMinuteScrollEnd">
+          <view class="dtp-wheel-pad"></view>
+          <view class="dtp-wheel-pad"></view>
+          <view v-for="item in minuteOptions" :key="item" class="dtp-wheel-item" :class="{ active: item == minute }"><text class="dtp-wheel-text" :class="{ active: item == minute }">{{ item }}分</text></view>
+          <view class="dtp-wheel-pad"></view>
+        </scroll-view>
+      </view>
+      <text v-if="mode != 'datetime' || tab != 'time'" class="dtp-hint">{{ hintText }}</text>
+
+      <picker-view v-if="mode != 'datetime' || tab != 'time'" class="dtp-picker" :key="pickerKey" :value="pickerValues" :indicator-style="indicatorStyle" @change="onPickerChange">
+        <picker-view-column v-if="mode == 'datetime' && tab == 'date'">
+          <view v-for="item in yearOptions" :key="item" class="dtp-picker-item"><text class="dtp-picker-text">{{ item }}年</text></view>
+        </picker-view-column>
+        <picker-view-column v-if="mode == 'datetime' && tab == 'date'">
+          <view v-for="item in monthOptions" :key="item" class="dtp-picker-item"><text class="dtp-picker-text">{{ item }}月</text></view>
+        </picker-view-column>
+        <picker-view-column v-if="mode == 'datetime' && tab == 'date'">
+          <view v-for="item in dayOptions" :key="item" class="dtp-picker-item"><text class="dtp-picker-text">{{ item }}日</text></view>
+        </picker-view-column>
+
+        <picker-view-column v-if="mode == 'month'">
+          <view v-for="item in yearOptions" :key="item" class="dtp-picker-item"><text class="dtp-picker-text">{{ item }}年</text></view>
+        </picker-view-column>
+        <picker-view-column v-if="mode == 'month'">
+          <view v-for="item in monthOptions" :key="item" class="dtp-picker-item"><text class="dtp-picker-text">{{ item }}月</text></view>
+        </picker-view-column>
+
+        <picker-view-column v-if="mode == 'year'">
+          <view v-for="item in yearOptions" :key="item" class="dtp-picker-item"><text class="dtp-picker-text">{{ item }}年</text></view>
+        </picker-view-column>
+      </picker-view>
+
+    </view>
+  </view>
+</template>
+
+<script setup lang="ts">
+  type DateOption = { key: string, mainLabel: string, weekLabel: string, year: number, month: number, day: number }
+
+  const props = defineProps({
+    value: { type: String, default: '' },
+    mode: { type: String, default: 'datetime' },
+    noMargin: { type: Boolean, default: false },
+    title: { type: String, default: '选择日期时间' }
+  })
+  const emit = defineEmits(['change'])
+
+  const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
+  const thisYear = new Date().getFullYear()
+  const indicatorStyle = 'height: 44px;'
+  const visible = ref(false)
+  const tab = ref<'time' | 'date'>('time')
+  const year = ref(thisYear)
+  const month = ref(1)
+  const day = ref(1)
+  const hour = ref(0)
+  const minute = ref(0)
+  const ITEM_HEIGHT = 44
+  const DATE_WINDOW_SIZE = 153
+  const DATE_SHIFT = 76
+  const dateRangeStart = ref(0)
+  const dateScrollTop = ref(0)
+  const hourScrollTop = ref(0)
+  const minuteScrollTop = ref(0)
+
+  const yearOptions: number[] = []
+  const monthOptions: number[] = []
+  const hourOptions: number[] = []
+  const minuteOptions: number[] = []
+  for (let y = 1970; y <= thisYear + 10; y++) yearOptions.push(y)
+  for (let m = 1; m <= 12; m++) monthOptions.push(m)
+  for (let h = 0; h < 24; h++) hourOptions.push(h)
+  for (let m = 0; m < 60; m++) minuteOptions.push(m)
+
+  function pad2(value: number): string {
+    return value < 10 ? `0${value}` : `${value}`
+  }
+
+  function daysInMonth(y: number, m: number): number {
+    return new Date(y, m, 0).getDate()
+  }
+
+  function clampDay(): void {
+    const max = daysInMonth(year.value, month.value)
+    if (day.value > max) day.value = max
+    if (day.value < 1) day.value = 1
+  }
+
+  function buildDateOptions(start: number): DateOption[] {
+    const result: DateOption[] = []
+    const cursor = new Date(start)
+    for (let i = 0; i < DATE_WINDOW_SIZE; i++) {
+      const cy = cursor.getFullYear()
+      const cm = cursor.getMonth() + 1
+      const cd = cursor.getDate()
+      result.push({
+        key: `${cy}-${pad2(cm)}-${pad2(cd)}`,
+        mainLabel: `${cm}月${pad2(cd)}日`,
+        weekLabel: WEEKDAYS[cursor.getDay()],
+        year: cy,
+        month: cm,
+        day: cd
+      })
+      cursor.setDate(cursor.getDate() + 1)
+    }
+    return result
+  }
+
+  const dateOptions = computed((): DateOption[] => buildDateOptions(dateRangeStart.value))
+
+  function dateIndexOf(y: number, m: number, d: number): number {
+    const key = `${y}-${pad2(m)}-${pad2(d)}`
+    const options = dateOptions.value
+    for (let i = 0; i < options.length; i++) {
+      if (options[i].key == key) return i
+    }
+    return DATE_SHIFT
+  }
+
+  function refreshDateRange(): void {
+    const selected = new Date(year.value, month.value - 1, day.value - DATE_SHIFT)
+    dateRangeStart.value = selected.getTime()
+  }
+
+  function syncScrollTops(): void {
+    dateScrollTop.value = dateIndexOf(year.value, month.value, day.value) * ITEM_HEIGHT
+    hourScrollTop.value = hour.value * ITEM_HEIGHT
+    minuteScrollTop.value = minute.value * ITEM_HEIGHT
+  }
+
+  function syncFromValue(): void {
+    const text = props.value
+    if (props.mode == 'year') {
+      const y = Number(text.substring(0, 4))
+      year.value = y >= 1970 && y <= thisYear + 10 ? y : thisYear
+      month.value = 1
+      day.value = 1
+      hour.value = 0
+      minute.value = 0
+      return
+    }
+    if (props.mode == 'month') {
+      const parts = text.split('-')
+      const y = Number(parts[0])
+      const m = parts.length > 1 ? Number(parts[1]) : 1
+      year.value = y >= 1970 && y <= thisYear + 10 ? y : thisYear
+      month.value = m >= 1 && m <= 12 ? m : 1
+      day.value = 1
+      hour.value = 0
+      minute.value = 0
+      return
+    }
+    const datePart = text.length >= 10 ? text.substring(0, 10) : ''
+    const timePart = text.length >= 16 ? text.substring(11, 16) : ''
+    const parts = datePart.split('-')
+    const y = parts.length == 3 ? Number(parts[0]) : thisYear
+    const m = parts.length == 3 ? Number(parts[1]) : new Date().getMonth() + 1
+    const d = parts.length == 3 ? Number(parts[2]) : new Date().getDate()
+    year.value = y >= 1970 && y <= thisYear + 10 ? y : thisYear
+    month.value = m >= 1 && m <= 12 ? m : 1
+    day.value = d >= 1 && d <= 31 ? d : 1
+    clampDay()
+    const timeParts = timePart.split(':')
+    hour.value = timeParts.length == 2 ? Math.max(0, Math.min(23, Number(timeParts[0]))) : new Date().getHours()
+    minute.value = timeParts.length == 2 ? Math.max(0, Math.min(59, Number(timeParts[1]))) : new Date().getMinutes()
+  }
+
+  const dayOptions = computed((): number[] => {
+    const result: number[] = []
+    const count = daysInMonth(year.value, month.value)
+    for (let d = 1; d <= count; d++) result.push(d)
+    return result
+  })
+
+  function buildValue(): string {
+    if (props.mode == 'year') return `${year.value}`
+    if (props.mode == 'month') return `${year.value}-${pad2(month.value)}`
+    return `${year.value}-${pad2(month.value)}-${pad2(day.value)} ${pad2(hour.value)}:${pad2(minute.value)}`
+  }
+
+  const displayText = computed((): string => {
+    const week = WEEKDAYS[new Date(year.value, month.value - 1, day.value).getDay()]
+    return `${month.value}月${day.value}日 ${week} ${pad2(hour.value)}:${pad2(minute.value)}`
+  })
+  const triggerDisplay = computed((): string => {
+    if (props.mode == 'year') return `${year.value}年`
+    if (props.mode == 'month') return `${year.value}年${month.value}月`
+    return displayText.value
+  })
+  const selectedDateKey = computed((): string => `${year.value}-${pad2(month.value)}-${pad2(day.value)}`)
+  const pickerKey = computed((): string => `${props.mode}-${tab.value}`)
+  const hintText = computed((): string => {
+    if (props.mode == 'year') return '滑动选择年份'
+    if (props.mode == 'month') return '滑动选择年、月'
+    return tab.value == 'time' ? '滑动选择日期、小时、分钟' : '滑动选择年、月、日'
+  })
+  const pickerValues = computed((): number[] => {
+    if (props.mode == 'year') return [yearOptions.indexOf(year.value)]
+    if (props.mode == 'month') return [yearOptions.indexOf(year.value), month.value - 1]
+    if (props.mode == 'datetime' && tab.value == 'date') {
+      return [yearOptions.indexOf(year.value), month.value - 1, day.value - 1]
+    }
+    return [dateIndexOf(year.value, month.value, day.value), hour.value, minute.value]
+  })
+
+  watch((): string => props.value, (): void => {
+    if (!visible.value) syncFromValue()
+  })
+
+  function open(): void {
+    syncFromValue()
+    refreshDateRange()
+    if (props.mode == 'datetime') tab.value = 'time'
+    visible.value = true
+    setTimeout((): void => syncScrollTops(), 0)
+  }
+
+  function close(): void {
+    visible.value = false
+  }
+
+  function switchTab(next: 'time' | 'date'): void {
+    tab.value = next
+    refreshDateRange()
+    if (next == 'time') setTimeout((): void => syncScrollTops(), 0)
+  }
+
+  function onPickerChange(event: UniPickerViewChangeEvent): void {
+    const values = event.detail.value
+    if (values == null || values.length == 0) return
+    if (props.mode == 'year') {
+      if (values[0] >= 0 && values[0] < yearOptions.length) year.value = yearOptions[values[0]]
+    } else if (props.mode == 'month') {
+      if (values[0] >= 0 && values[0] < yearOptions.length) year.value = yearOptions[values[0]]
+      month.value = Math.max(1, Math.min(12, values[1] + 1))
+      clampDay()
+    } else if (props.mode == 'datetime' && tab.value == 'date') {
+      if (values[0] >= 0 && values[0] < yearOptions.length) year.value = yearOptions[values[0]]
+      month.value = Math.max(1, Math.min(12, values[1] + 1))
+      day.value = Math.max(1, Math.min(daysInMonth(year.value, month.value), values[2] + 1))
+    }
+    emit('change', buildValue())
+  }
+
+  function scrollIndex(event: UniScrollEvent, max: number): number {
+    const top = Number(event.detail.scrollTop)
+    const index = Math.round(top / ITEM_HEIGHT)
+    return Math.max(0, Math.min(max, index))
+  }
+
+  function onDateScrollEnd(event: UniScrollEvent): void {
+    const options = dateOptions.value
+    const index = scrollIndex(event, options.length - 1)
+    const option = options[index]
+    if (option == null) return
+    year.value = option.year
+    month.value = option.month
+    day.value = option.day
+    dateScrollTop.value = index * ITEM_HEIGHT
+    emit('change', buildValue())
+    if (index < 10 || index > options.length - 11) {
+      const next = new Date(option.year, option.month - 1, option.day)
+      next.setDate(next.getDate() + (index < 10 ? -DATE_SHIFT : DATE_SHIFT))
+      dateRangeStart.value = next.getTime()
+      setTimeout((): void => {
+        dateScrollTop.value = DATE_SHIFT * ITEM_HEIGHT
+      }, 0)
+    }
+  }
+
+  function onHourScrollEnd(event: UniScrollEvent): void {
+    hour.value = scrollIndex(event, 23)
+    hourScrollTop.value = hour.value * ITEM_HEIGHT
+    emit('change', buildValue())
+  }
+
+  function onMinuteScrollEnd(event: UniScrollEvent): void {
+    minute.value = scrollIndex(event, 59)
+    minuteScrollTop.value = minute.value * ITEM_HEIGHT
+    emit('change', buildValue())
+  }
+</script>
+
+<style>
+  .dtp-root { flex-direction: column; }
+  .dtp-trigger { height: 28px; min-height: 28px; flex-direction: row; align-items: center; padding: 0 11px; margin-right: 7px; border-radius: 14px; background-color: #F4F4F9; flex-shrink: 0; }
+  .dtp-trigger-flat { margin-right: 0; }
+  .dtp-hover { background-color: #EDECF6; }
+  .dtp-trigger-text { flex: 1; color: #55576B; font-size: 12px; }
+  .dtp-trigger-arrow { color: #A6A8B6; font-size: 16px; margin-left: 6px; }
+  .dtp-mask { position: fixed; left: 0; top: 0; right: 0; bottom: 0; background-color: #00000055; z-index: 70; }
+  .dtp-sheet { position: fixed; left: 0; right: 0; bottom: 0; height: 352px; z-index: 71; padding: 16px 16px calc(14px + var(--uni-safe-area-inset-bottom)) 16px; border-top-left-radius: 24px; border-top-right-radius: 24px; background-color: #FFFFFF; }
+  .dtp-sheet-head { flex-direction: row; align-items: center; justify-content: space-between; }
+  .dtp-sheet-title { color: #2C2D3E; font-size: 17px; font-weight: 600; }
+  .dtp-sheet-close { color: #B1B3BE; font-size: 26px; line-height: 26px; padding: 0 4px; }
+  .dtp-tabs { flex-direction: row; margin-top: 12px; padding: 3px; border-radius: 12px; background-color: #F0F0F6; }
+  .dtp-tab { flex: 1; height: 32px; border-radius: 9px; align-items: center; justify-content: center; }
+  .dtp-tab.active { background-color: #FFFFFF; }
+  .dtp-tab-hover { background-color: #E7E5FF; }
+  .dtp-tab-text { color: #858797; font-size: 12px; }
+  .dtp-tab-text.active { color: #5C54D9; font-weight: 600; }
+  .dtp-hint { color: #A0A2B0; font-size: 10px; margin-top: 10px; }
+  .dtp-wheel-row { width: 100%; height: 238px; flex-direction: row; justify-content: center; align-items: center; margin-top: 2px; padding: 0 6px; box-sizing: border-box; position: relative; }
+  .dtp-wheel-indicator { position: absolute; left: 6px; right: 6px; top: 97px; height: 44px; border-radius: 10px; background-color: #F5F4FF; z-index: 0; }
+  .dtp-wheel { height: 220px; z-index: 1; }
+  .dtp-wheel-date-col { flex: 2; }
+  .dtp-wheel-small-col { flex: 1; }
+  .dtp-wheel-pad { height: 44px; }
+  .dtp-wheel-item { height: 44px; align-items: center; justify-content: center; }
+  .dtp-wheel-date { color: #777A8D; font-size: 12px; }
+  .dtp-wheel-date.active { color: #5C54D9; font-size: 13px; font-weight: 600; }
+  .dtp-wheel-text { color: #777A8D; font-size: 13px; }
+  .dtp-wheel-text.active { color: #5C54D9; font-size: 14px; font-weight: 600; }
+  .dtp-picker { width: 100%; height: 220px; margin-top: 6px; }
+  .dtp-picker-item { height: 44px; align-items: center; justify-content: center; }
+  .dtp-picker-text { color: #55576B; font-size: 14px; }
+</style>

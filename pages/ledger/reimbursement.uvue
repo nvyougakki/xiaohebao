@@ -31,12 +31,9 @@
             </view>
           </view>
           <view class="pending-actions">
-            <picker :range="accountNames" :value="accountIndexOf(item.id)" @change="changeAccount($event, item.id)">
-              <view class="account-chip">
-                <text class="account-chip-text">收款：{{ accountLabelOf(item.id) }}</text>
-                <text class="account-chip-arrow">›</text>
-              </view>
-            </picker>
+            <view class="account-picker-wrap">
+              <ledger-account-picker :accounts="accounts" :value="accountIdOf(item.id)" prefix="收款：" variant="field" :fit="true" :no-margin="true" title="选择收款账户" @change="changeAccount($event, item.id)" />
+            </view>
             <view class="confirm-button" hover-class="confirm-button-active" @click="confirmOne(item)">
               <text class="confirm-button-text">确认已报销</text>
             </view>
@@ -61,17 +58,12 @@
   import { formatMoney } from '@/common/ledger/model'
   import type { Account, LedgerRecord } from '@/common/ledger/model'
 
-  type PickItem = { id: number, index: number }
+  type PickItem = { id: number, accountId: number }
 
   const records = ref<LedgerRecord[]>([])
   const accounts = ref<Account[]>([])
   const picks = ref<PickItem[]>([])
 
-  const accountNames = computed((): string[] => {
-    const result: string[] = []
-    for (let i = 0; i < accounts.value.length; i++) result.push(accounts.value[i].name)
-    return result
-  })
   const totalText = computed((): string => {
     let total = 0
     for (let i = 0; i < records.value.length; i++) total += records.value[i].amount
@@ -85,6 +77,20 @@
     return parts.join(' · ')
   }
 
+  function findAccount(id: number): Account | null {
+    for (let i = 0; i < accounts.value.length; i++) {
+      if (accounts.value[i].id == id) return accounts.value[i]
+    }
+    return null
+  }
+
+  function defaultAccountId(): number {
+    for (let i = 0; i < accounts.value.length; i++) {
+      if (accounts.value[i].isDefault) return accounts.value[i].id
+    }
+    return accounts.value.length > 0 ? accounts.value[0].id : 0
+  }
+
   function pickIndexOf(id: number): number {
     for (let i = 0; i < picks.value.length; i++) {
       if (picks.value[i].id == id) return i
@@ -92,43 +98,24 @@
     return -1
   }
 
-  function defaultAccountIndex(): number {
-    for (let i = 0; i < accounts.value.length; i++) {
-      if (accounts.value[i].isDefault) return i
-    }
-    return 0
-  }
-
-  function accountIndexOf(id: number): number {
+  function accountIdOf(id: number): number {
     const index = pickIndexOf(id)
-    return index < 0 ? defaultAccountIndex() : picks.value[index].index
+    return index < 0 ? defaultAccountId() : picks.value[index].accountId
   }
 
-  function accountLabelOf(id: number): string {
-    const list = accountNames.value
-    if (list.length == 0) return '暂无账户'
-    const index = accountIndexOf(id)
-    return list[index < list.length ? index : 0]
-  }
-
-  function changeAccount(event: UniPickerChangeEvent, id: number): void {
-    const value = Number(event.detail.value)
+  function changeAccount(accountId: number, id: number): void {
     const next: PickItem[] = []
     let replaced = false
     for (let i = 0; i < picks.value.length; i++) {
       const item = picks.value[i]
       if (item.id == id) {
-        const updated: PickItem = { id: item.id, index: value }
-        next.push(updated)
+        next.push({ id: item.id, accountId: accountId })
         replaced = true
       } else {
-        next.push(item)
+        next.push({ id: item.id, accountId: item.accountId })
       }
     }
-    if (!replaced) {
-      const added: PickItem = { id: id, index: value }
-      next.push(added)
-    }
+    if (!replaced) next.push({ id: id, accountId: accountId })
     picks.value = next
   }
 
@@ -141,7 +128,7 @@
       for (let i = 0; i < records.value.length; i++) {
         const id = records.value[i].id
         const index = pickIndexOf(id)
-        next.push({ id: id, index: index < 0 ? defaultAccountIndex() : picks.value[index].index })
+        next.push({ id: id, accountId: index < 0 ? defaultAccountId() : picks.value[index].accountId })
       }
       picks.value = next
     } catch (error) {
@@ -156,8 +143,8 @@
       uni.showToast({ title: '请先添加账户', icon: 'none' })
       return
     }
-    const index = accountIndexOf(item.id)
-    const account = list[index < list.length ? index : 0]
+    const selected = findAccount(accountIdOf(item.id))
+    const account = selected == null ? list[0] : selected
     uni.showModal({
       title: '确认已报销',
       content: `确认「${item.category} ¥${formatMoney(item.amount)}」已报销，收款账户为「${account.name}」？`,
@@ -224,6 +211,7 @@
   .pending-amount { color: #292A38; font-size: 15px; font-weight: 600; }
   .pending-time { color: #AFB1BE; font-size: 10px; margin-top: 3px; }
   .pending-actions { flex-direction: row; align-items: center; margin-top: 10px; }
+  .account-picker-wrap { flex: 1; margin-right: 8px; }
   .account-chip { flex-direction: row; align-items: center; padding: 6px 10px; border-radius: 12px; background-color: #F4F4F9; }
   .account-chip-text { color: #55576B; font-size: 12px; }
   .account-chip-arrow { color: #A6A8B6; font-size: 14px; margin-left: 4px; }

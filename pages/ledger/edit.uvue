@@ -48,16 +48,12 @@
           <view class="transfer-line">
             <view class="transfer-side">
               <text class="transfer-label">转出</text>
-              <picker :range="accountNames" :value="fromIndex" @change="changeFrom">
-                <view class="transfer-account"><text class="transfer-account-text">{{ fromAccountLabel }}</text><text class="transfer-arrow">›</text></view>
-              </picker>
+              <view class="transfer-picker-wrap"><ledger-account-picker :accounts="accounts" :value="fromAccountId" :fit="true" title="选择转出账户" @change="changeFromId" /></view>
             </view>
             <text class="transfer-icon">→</text>
             <view class="transfer-side">
               <text class="transfer-label">转入</text>
-              <picker :range="accountNames" :value="toIndex" @change="changeTo">
-                <view class="transfer-account"><text class="transfer-account-text">{{ toAccountLabel }}</text><text class="transfer-arrow">›</text></view>
-              </picker>
+              <view class="transfer-picker-wrap"><ledger-account-picker :accounts="accounts" :value="toAccountId" :fit="true" title="选择转入账户" @change="changeToId" /></view>
             </view>
           </view>
           <text class="transfer-tip">转账只调整两个账户余额，不计入收支统计</text>
@@ -70,19 +66,17 @@
         <text class="note-label">备注</text>
         <input v-model="note" class="note-input" type="text" placeholder="写点什么（选填）" placeholder-class="note-placeholder" :maxlength="50" />
       </view>
-      <view class="chips-row">
-        <view v-if="mode == 'expense' && (recordId == 0 || reimburseStatus != 2)" class="chip" :class="{ 'chip-reimburse': reimbursePending }" @click="toggleReimburse">
-          <text class="chip-text" :class="{ 'chip-reimburse-text': reimbursePending }">待报销</text>
+      <scroll-view class="chips-scroll" direction="horizontal" :show-scrollbar="false">
+        <view class="chips-row">
+          <ledger-date-time-picker :value="dateTimeValueText" @change="changeDateTimeText" />
+          <ledger-account-picker v-if="mode != 'transfer'" :accounts="accounts" :value="currentAccountId" title="选择记账账户" @change="changeAccountId" />
+          <view v-if="mode != 'transfer'" class="chip chip-static"><text class="chip-text">{{ selectedCategoryName }}</text></view>
+          <view v-if="mode == 'expense' && (recordId == 0 || reimburseStatus != 2)" class="chip chip-end" :class="{ 'chip-reimburse': reimbursePending }" @click="toggleReimburse">
+            <text class="chip-text" :class="{ 'chip-reimburse-text': reimbursePending }">待报销</text>
+          </view>
+          <view v-if="recordId > 0 && mode == 'expense' && reimburseStatus == 2" class="chip chip-reimbursed chip-end"><text class="chip-reimbursed-text">已报销</text></view>
         </view>
-        <view v-if="recordId > 0 && mode == 'expense' && reimburseStatus == 2" class="chip chip-reimbursed"><text class="chip-reimbursed-text">已报销</text></view>
-        <picker mode="multiSelector" :range="dateTimeRange" :value="dateTimeValue" @columnchange="changeDateTimeColumn" @change="changeDateTime">
-          <view class="chip"><text class="chip-text">{{ occurredDate }} {{ occurredTime }}</text></view>
-        </picker>
-        <picker v-if="mode != 'transfer'" :range="accountLabels" :value="accountIndex" @change="changeAccount">
-          <view class="chip"><text class="chip-text">{{ currentAccountLabel }}</text></view>
-        </picker>
-        <view v-if="mode != 'transfer'" class="chip chip-static"><text class="chip-text">{{ selectedCategoryName }}</text></view>
-      </view>
+      </scroll-view>
       <ledger-keyboard :value="expression" @update="onExpressionUpdate" @done="save"></ledger-keyboard>
     </view>
 
@@ -118,18 +112,7 @@
   const expression = ref('')
   const occurredDate = ref(currentDate())
   const occurredTime = ref(currentTime())
-  const dateTimeYears: string[] = []
-  const dateTimeMonths: string[] = []
-  const dateTimeHours: string[] = []
-  const dateTimeMinutes: string[] = []
-  const dateTimeDays = ref<string[]>([])
-  const dateTimeValue = ref<number[]>([0, 0, 0, 0, 0])
-  const currentYear = new Date().getFullYear()
-  for (let year = 1970; year <= currentYear + 10; year++) dateTimeYears.push(`${year}`)
-  for (let month = 1; month <= 12; month++) dateTimeMonths.push(month < 10 ? `0${month}` : `${month}`)
-  for (let hour = 0; hour < 24; hour++) dateTimeHours.push(hour < 10 ? `0${hour}` : `${hour}`)
-  for (let minute = 0; minute < 60; minute++) dateTimeMinutes.push(minute < 10 ? `0${minute}` : `${minute}`)
-  const dateTimeRange = computed((): string[][] => [dateTimeYears, dateTimeMonths, dateTimeDays.value, dateTimeHours, dateTimeMinutes])
+  const dateTimeValueText = computed((): string => `${occurredDate.value} ${occurredTime.value}`)
   const accountIndex = ref(0)
   const presetAccountId = ref(0)
   const note = ref('')
@@ -144,37 +127,14 @@
   const categoryName = ref('')
   const isCategorySaving = ref(false)
 
-  const accountNames = computed((): string[] => {
-    const result: string[] = []
-    for (let i = 0; i < accounts.value.length; i++) result.push(accounts.value[i].name)
-    return result
-  })
-  const accountLabels = computed((): string[] => {
-    const result: string[] = []
-    for (let i = 0; i < accounts.value.length; i++) {
-      const item = accounts.value[i]
-      result.push(`${item.name}（¥${formatMoney(item.balance)}）`)
-    }
-    return result
-  })
-  const currentAccountLabel = computed((): string => {
+  function accountIdAt(index: number): number {
     const list = accounts.value
-    if (list.length == 0) return '暂无账户'
-    const index = accountIndex.value < list.length ? accountIndex.value : 0
-    return list[index].name
-  })
-  const fromAccountLabel = computed((): string => {
-    const list = accounts.value
-    if (list.length == 0) return '暂无账户'
-    const index = fromIndex.value < list.length ? fromIndex.value : 0
-    return list[index].name
-  })
-  const toAccountLabel = computed((): string => {
-    const list = accounts.value
-    if (list.length == 0) return '暂无账户'
-    const index = toIndex.value < list.length ? toIndex.value : 0
-    return list[index].name
-  })
+    if (list.length == 0) return 0
+    return list[index < list.length ? index : 0].id
+  }
+  const currentAccountId = computed((): number => accountIdAt(accountIndex.value))
+  const fromAccountId = computed((): number => accountIdAt(fromIndex.value))
+  const toAccountId = computed((): number => accountIdAt(toIndex.value))
   const displayAmount = computed((): string => {
     return expression.value.length == 0 ? '0.00' : expression.value
   })
@@ -241,7 +201,6 @@
           occurredDate.value = record.occurredAt.substring(0, 10)
           occurredTime.value = record.occurredAt.length >= 16 ? record.occurredAt.substring(11, 16) : currentTime()
         }
-        syncDateTimePicker()
         note.value = record.note
         if (recordId.value > 0) {
           reimburseStatus.value = record.reimburseStatus
@@ -439,62 +398,29 @@
     expression.value = value
   }
 
-  function updateDayOptions(year: number, month: number): void {
-    const count = new Date(year, month, 0).getDate()
-    const days: string[] = []
-    for (let day = 1; day <= count; day++) days.push(day < 10 ? `0${day}` : `${day}`)
-    dateTimeDays.value = days
+  function changeDateTimeText(value: string): void {
+    occurredDate.value = value.substring(0, 10)
+    occurredTime.value = value.length >= 16 ? value.substring(11, 16) : currentTime()
   }
 
-  function syncDateTimePicker(): void {
-    let year = Number(occurredDate.value.substring(0, 4))
-    let yearIndex = dateTimeYears.indexOf(`${year}`)
-    if (yearIndex < 0) {
-      yearIndex = dateTimeYears.indexOf(`${currentYear}`)
-      year = currentYear
+  function indexOfAccountId(id: number): number {
+    const list = accounts.value
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].id == id) return i
     }
-    const month = Math.max(1, Math.min(12, Number(occurredDate.value.substring(5, 7))))
-    updateDayOptions(year, month)
-    const day = Math.max(1, Math.min(dateTimeDays.value.length, Number(occurredDate.value.substring(8, 10))))
-    const hour = Math.max(0, Math.min(23, Number(occurredTime.value.substring(0, 2))))
-    const minute = Math.max(0, Math.min(59, Number(occurredTime.value.substring(3, 5))))
-    dateTimeValue.value = [yearIndex, month - 1, day - 1, hour, minute]
+    return 0
   }
 
-  function changeDateTimeColumn(event: UniPickerColumnChangeEvent): void {
-    const indexes = dateTimeValue.value.slice()
-    indexes[event.detail.column] = event.detail.value
-    if (event.detail.column == 0 || event.detail.column == 1) {
-      const year = Number(dateTimeYears[indexes[0]])
-      const month = Number(dateTimeMonths[indexes[1]])
-      updateDayOptions(year, month)
-      if (indexes[2] >= dateTimeDays.value.length) indexes[2] = dateTimeDays.value.length - 1
-    }
-    dateTimeValue.value = indexes
+  function changeAccountId(id: number): void {
+    accountIndex.value = indexOfAccountId(id)
   }
 
-  function changeDateTime(event: UniPickerChangeEvent): void {
-    const indexes = event.detail.value as number[]
-    if (indexes.length < 5) return
-    const year = Number(dateTimeYears[indexes[0]])
-    const month = Number(dateTimeMonths[indexes[1]])
-    updateDayOptions(year, month)
-    const dayIndex = Math.min(indexes[2], dateTimeDays.value.length - 1)
-    occurredDate.value = `${dateTimeYears[indexes[0]]}-${dateTimeMonths[indexes[1]]}-${dateTimeDays.value[dayIndex]}`
-    occurredTime.value = `${dateTimeHours[indexes[3]]}:${dateTimeMinutes[indexes[4]]}`
-    dateTimeValue.value = [indexes[0], indexes[1], dayIndex, indexes[3], indexes[4]]
+  function changeFromId(id: number): void {
+    fromIndex.value = indexOfAccountId(id)
   }
 
-  function changeAccount(event: UniPickerChangeEvent): void {
-    accountIndex.value = Number(event.detail.value)
-  }
-
-  function changeFrom(event: UniPickerChangeEvent): void {
-    fromIndex.value = Number(event.detail.value)
-  }
-
-  function changeTo(event: UniPickerChangeEvent): void {
-    toIndex.value = Number(event.detail.value)
+  function changeToId(id: number): void {
+    toIndex.value = indexOfAccountId(id)
   }
 
   async function save(): Promise<void> {
@@ -605,10 +531,12 @@
     const copy = options['copyId']
     if (copy != null) copyId.value = Number(copy)
     const date = options['date']
-    if (date != null && date.length == 10) occurredDate.value = date
+    if (recordId.value == 0 && copyId.value == 0) {
+      occurredDate.value = date != null && date.length == 10 ? date : currentDate()
+      occurredTime.value = currentTime()
+    }
     const accountId = options['accountId']
     if (accountId != null) presetAccountId.value = Number(accountId)
-    syncDateTimePicker()
     loadPage()
   })
 </script>
@@ -659,6 +587,7 @@
   .transfer-line { flex-direction: row; align-items: center; }
   .transfer-side { flex: 1; }
   .transfer-label { color: #9295A5; font-size: 11px; }
+  .transfer-picker-wrap { margin-top: 5px; }
   .transfer-account { flex-direction: row; align-items: center; margin-top: 5px; padding: 9px 11px; border-radius: 11px; background-color: #F6F6FA; }
   .transfer-account-text { flex: 1; color: #303143; font-size: 13px; font-weight: 500; }
   .transfer-arrow { color: #AFB1BE; font-size: 16px; }
@@ -669,8 +598,10 @@
   .note-label { width: 38px; color: #8B8D9E; font-size: 12px; }
   .note-input { flex: 1; height: 32px; color: #303143; font-size: 13px; }
   .note-placeholder { color: #B3B5C0; }
-  .chips-row { flex-direction: row; flex-wrap: wrap; padding: 0 14px 2px 14px; }
-  .chip { padding: 5px 11px; margin-right: 7px; margin-bottom: 5px; border-radius: 18px; background-color: #F4F4F9; }
+  .chips-scroll { width: 100%; height: 32px; flex-direction: row; align-items: center; }
+  .chips-row { height: 32px; flex-direction: row; flex-wrap: nowrap; align-items: center; padding: 0 14px; box-sizing: border-box; }
+  .chip { height: 28px; min-height: 28px; flex-direction: row; align-items: center; justify-content: center; padding: 0 11px; margin-right: 7px; border-radius: 14px; background-color: #F4F4F9; flex-shrink: 0; }
+  .chip-end { margin-left: auto; margin-right: 0; }
   .chip-static { background-color: #EFEEFF; }
   .chip-text { color: #55576B; font-size: 12px; }
   .chip-reimburse { background-color: #FFF3E2; }
