@@ -13,8 +13,8 @@
       </view>
 
       <view v-if="mode == 'datetime'" class="dtp-tabs">
-        <view class="dtp-tab" :class="{ active: tab == 'time' }" hover-class="dtp-tab-hover" @click="switchTab('time')"><text class="dtp-tab-text" :class="{ active: tab == 'time' }">时间</text></view>
-        <view class="dtp-tab" :class="{ active: tab == 'date' }" hover-class="dtp-tab-hover" @click="switchTab('date')"><text class="dtp-tab-text" :class="{ active: tab == 'date' }">日期</text></view>
+        <view class="dtp-tab" :class="{ active: tab == 'time' }" @click="switchTab('time')"><text class="dtp-tab-text" :class="{ active: tab == 'time' }">时间</text></view>
+        <view class="dtp-tab" :class="{ active: tab == 'date' }" @click="switchTab('date')"><text class="dtp-tab-text" :class="{ active: tab == 'date' }">日期</text></view>
       </view>
       <view v-if="mode == 'datetime' && tab == 'time'" class="dtp-wheel-row">
         <view class="dtp-wheel-indicator"></view>
@@ -92,19 +92,27 @@
   const ITEM_HEIGHT = 44
   const DATE_WINDOW_SIZE = 153
   const DATE_SHIFT = 76
+  const YEAR_WINDOW_SIZE = 11
+  const YEAR_SHIFT = 5
   const dateRangeStart = ref(0)
+  const yearRangeStart = ref(thisYear - YEAR_SHIFT)
   const dateScrollTop = ref(0)
   const hourScrollTop = ref(0)
   const minuteScrollTop = ref(0)
+  let scrollSyncTimer: number | null = null
 
-  const yearOptions: number[] = []
   const monthOptions: number[] = []
   const hourOptions: number[] = []
   const minuteOptions: number[] = []
-  for (let y = 1970; y <= thisYear + 10; y++) yearOptions.push(y)
   for (let m = 1; m <= 12; m++) monthOptions.push(m)
   for (let h = 0; h < 24; h++) hourOptions.push(h)
   for (let m = 0; m < 60; m++) minuteOptions.push(m)
+
+  const yearOptions = computed((): number[] => {
+    const result: number[] = []
+    for (let i = 0; i < YEAR_WINDOW_SIZE; i++) result.push(yearRangeStart.value + i)
+    return result
+  })
 
   function pad2(value: number): string {
     return value < 10 ? `0${value}` : `${value}`
@@ -154,6 +162,18 @@
   function refreshDateRange(): void {
     const selected = new Date(year.value, month.value - 1, day.value - DATE_SHIFT)
     dateRangeStart.value = selected.getTime()
+  }
+
+  function refreshYearRange(): void {
+    yearRangeStart.value = year.value - YEAR_SHIFT
+  }
+
+  function scheduleScrollSync(): void {
+    if (scrollSyncTimer != null) clearTimeout(scrollSyncTimer)
+    scrollSyncTimer = setTimeout((): void => {
+      scrollSyncTimer = null
+      syncScrollTops()
+    }, 0)
   }
 
   function syncScrollTops(): void {
@@ -229,10 +249,10 @@
     return tab.value == 'time' ? '滑动选择日期、小时、分钟' : '滑动选择年、月、日'
   })
   const pickerValues = computed((): number[] => {
-    if (props.mode == 'year') return [yearOptions.indexOf(year.value)]
-    if (props.mode == 'month') return [yearOptions.indexOf(year.value), month.value - 1]
+    if (props.mode == 'year') return [yearOptions.value.indexOf(year.value)]
+    if (props.mode == 'month') return [yearOptions.value.indexOf(year.value), month.value - 1]
     if (props.mode == 'datetime' && tab.value == 'date') {
-      return [yearOptions.indexOf(year.value), month.value - 1, day.value - 1]
+      return [yearOptions.value.indexOf(year.value), month.value - 1, day.value - 1]
     }
     return [dateIndexOf(year.value, month.value, day.value), hour.value, minute.value]
   })
@@ -244,32 +264,40 @@
   function open(): void {
     syncFromValue()
     refreshDateRange()
+    refreshYearRange()
     if (props.mode == 'datetime') tab.value = 'time'
     visible.value = true
-    setTimeout((): void => syncScrollTops(), 0)
+    scheduleScrollSync()
   }
 
   function close(): void {
     visible.value = false
+    if (scrollSyncTimer != null) clearTimeout(scrollSyncTimer)
+    scrollSyncTimer = null
   }
 
   function switchTab(next: 'time' | 'date'): void {
+    if (tab.value == next) return
     tab.value = next
-    refreshDateRange()
-    if (next == 'time') setTimeout((): void => syncScrollTops(), 0)
+    if (next == 'time') {
+      refreshDateRange()
+      scheduleScrollSync()
+    } else {
+      refreshYearRange()
+    }
   }
 
   function onPickerChange(event: UniPickerViewChangeEvent): void {
     const values = event.detail.value
     if (values == null || values.length == 0) return
     if (props.mode == 'year') {
-      if (values[0] >= 0 && values[0] < yearOptions.length) year.value = yearOptions[values[0]]
+      if (values[0] >= 0 && values[0] < yearOptions.value.length) year.value = yearOptions.value[values[0]]
     } else if (props.mode == 'month') {
-      if (values[0] >= 0 && values[0] < yearOptions.length) year.value = yearOptions[values[0]]
+      if (values[0] >= 0 && values[0] < yearOptions.value.length) year.value = yearOptions.value[values[0]]
       month.value = Math.max(1, Math.min(12, values[1] + 1))
       clampDay()
     } else if (props.mode == 'datetime' && tab.value == 'date') {
-      if (values[0] >= 0 && values[0] < yearOptions.length) year.value = yearOptions[values[0]]
+      if (values[0] >= 0 && values[0] < yearOptions.value.length) year.value = yearOptions.value[values[0]]
       month.value = Math.max(1, Math.min(12, values[1] + 1))
       day.value = Math.max(1, Math.min(daysInMonth(year.value, month.value), values[2] + 1))
     }
@@ -292,14 +320,6 @@
     day.value = option.day
     dateScrollTop.value = index * ITEM_HEIGHT
     emit('change', buildValue())
-    if (index < 10 || index > options.length - 11) {
-      const next = new Date(option.year, option.month - 1, option.day)
-      next.setDate(next.getDate() + (index < 10 ? -DATE_SHIFT : DATE_SHIFT))
-      dateRangeStart.value = next.getTime()
-      setTimeout((): void => {
-        dateScrollTop.value = DATE_SHIFT * ITEM_HEIGHT
-      }, 0)
-    }
   }
 
   function onHourScrollEnd(event: UniScrollEvent): void {
