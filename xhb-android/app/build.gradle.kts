@@ -13,7 +13,7 @@ android {
         minSdk = 24
         targetSdk = 37
         versionCode = 1
-        versionName = "1.0"
+        versionName = "1.0.0"
 
         // uni-app x 运行时 AAR 内置 4 套 ABI 的 .so（合计约 95MB），手机只需 ARM。
         // 只保留 arm64-v8a：覆盖绝大多数现役机型，比保留两套 ARM 再省约 23MB。
