@@ -34,3 +34,28 @@ desktop.ini
 code-revice/
 *.tmp
 *.bak
+.workbuddy-ai/
+
+# Android Studio / Gradle 本地缓存与用户专属配置
+.gradle/
+.kotlin/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+gradle-app.setting
+
+# Android 打包产物与签名材料
+xhb-android/app/*.apk
+xhb-android/app/*.aab
+*.jks
+*.keystore
+signing.properties
+
+# HBuilderX 导出 Android 工程时生成的 uni-app x 运行时，约 120MB，
+# 超过 Gitee 免费仓库 50MB 单文件上限；本地由 HBuilderX 重新生成即可，不入库
+xhb-android/uniappx/libs/app-runtime-release.aar
+
+# HBuilderX 编译后同步到 Android 工程的 uni-app 应用资源，来源是 xhb-uniapp
+# （app-service.js、bytes、static 等均为生成副本），由 HBuilderX 重新生成即可
+xhb-android/app/src/main/assets/apps/
