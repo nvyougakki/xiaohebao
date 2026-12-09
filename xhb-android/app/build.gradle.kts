@@ -16,10 +16,10 @@ android {
         versionName = "1.0"
 
         // uni-app x 运行时 AAR 内置 4 套 ABI 的 .so（合计约 95MB），手机只需 ARM。
-        // 这里保留 arm64-v8a 和 armeabi-v7a，去掉 x86/x86_64 模拟器库约省 38MB。
-        // 若只面向 64 位机型，可改成 listOf("arm64-v8a")，再省约 23MB。
+        // 只保留 arm64-v8a：覆盖绝大多数现役机型，比保留两套 ARM 再省约 23MB。
+        // 如需兼容 32 位老机型，改回 listOf("arm64-v8a", "armeabi-v7a")。
         ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            abiFilters += listOf("arm64-v8a")
         }
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -36,6 +36,14 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
+    }
+
+    packagingOptions {
+        jniLibs {
+            // 压缩 .so 可显著减小 APK（libuniappx.so 26.4MB -> 8.4MB），
+            // 代价是安装时解压、安装变慢；若追求安装速度改回 false。
+            useLegacyPackaging = true
+        }
     }
 }
 
