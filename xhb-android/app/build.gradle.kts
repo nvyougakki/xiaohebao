@@ -15,6 +15,13 @@ android {
         versionCode = 1
         versionName = "1.0"
 
+        // uni-app x 运行时 AAR 内置 4 套 ABI 的 .so（合计约 95MB），手机只需 ARM。
+        // 这里保留 arm64-v8a 和 armeabi-v7a，去掉 x86/x86_64 模拟器库约省 38MB。
+        // 若只面向 64 位机型，可改成 listOf("arm64-v8a")，再省约 23MB。
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
+
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
