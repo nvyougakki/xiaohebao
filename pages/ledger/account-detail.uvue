@@ -366,8 +366,9 @@
   .empty-icon-text { color: var(--app-primary-color, #6C63FF); font-size: 20px; }
   .empty-title { color: var(--text-color, #333333); font-size: 13px; margin-top: 14px; }
   .empty-desc { color: var(--active-color, #A0A0A0); font-size: 11px; margin-top: 7px; }
-  .mask { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: #00000055; }
-  .sheet { position: absolute; left: 0; right: 0; bottom: 0; padding: 20px 18px calc(20px + var(--uni-safe-area-inset-bottom)) 18px; border-top-left-radius: 24px; border-top-right-radius: 24px; background-color: var(--list-background-color, #FFFFFF); }
+  /* 账单行的 .swipe-content 设置了 z-index: 1，弹窗必须高于它，否则点击会穿透到底层账单 */
+  .mask { position: absolute; left: 0; top: 0; right: 0; bottom: 0; z-index: 20; background-color: #00000055; }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 21; padding: 20px 18px calc(20px + var(--uni-safe-area-inset-bottom)) 18px; border-top-left-radius: 24px; border-top-right-radius: 24px; background-color: var(--list-background-color, #FFFFFF); }
   .sheet-head { flex-direction: row; align-items: center; justify-content: space-between; }
   .sheet-title { color: var(--text-color, #333333); font-size: 17px; font-weight: 600; }
   .sheet-close { color: var(--active-color, #A0A0A0); font-size: 26px; line-height: 26px; padding: 0 4px; }

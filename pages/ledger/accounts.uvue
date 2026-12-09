@@ -455,8 +455,9 @@
   .tip-card { padding: 14px 15px; margin-top: 12px; border-radius: 14px; background-color: var(--app-primary-soft-color, #EFEEFF); }
   .tip-title { color: var(--app-primary-color, #6C63FF); font-size: 12px; font-weight: 600; }
   .tip-text { color: var(--active-color, #A0A0A0); font-size: 11px; line-height: 19px; margin-top: 6px; }
-  .mask { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: #00000055; }
-  .sheet { position: absolute; left: 0; right: 0; bottom: 0; padding: 20px 18px calc(20px + var(--uni-safe-area-inset-bottom)) 18px; border-top-left-radius: 24px; border-top-right-radius: 24px; background-color: var(--list-background-color, #FFFFFF); }
+  /* 弹窗需要高于页面列表内容，避免点击穿透到底层账户列表 */
+  .mask { position: absolute; left: 0; top: 0; right: 0; bottom: 0; z-index: 20; background-color: #00000055; }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 21; padding: 20px 18px calc(20px + var(--uni-safe-area-inset-bottom)) 18px; border-top-left-radius: 24px; border-top-right-radius: 24px; background-color: var(--list-background-color, #FFFFFF); }
   .sheet-head { flex-direction: row; align-items: center; justify-content: space-between; }
   .sheet-title { color: var(--text-color, #333333); font-size: 17px; font-weight: 600; }
   .sheet-close { color: var(--active-color, #A0A0A0); font-size: 26px; line-height: 26px; padding: 0 4px; }
