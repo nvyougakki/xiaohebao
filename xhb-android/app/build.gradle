@@ -4,6 +4,16 @@ plugins {
     id 'io.dcloud.uts.auto-register'
 }
 
+// aapt assets 过滤规则（冒号分隔；! 前缀表示例外保留）。
+// 当前只打 arm64-v8a 包，剔除 HBuilderX 生成资源里的 32 位 / x86_64 副本。
+def assetIgnorePattern = [
+        '!.svn', '!.git', '.*', '!CVS', '!thumbs.db', '!picasa.ini', '!*.scc', '*~',
+        'uni-app-x-framework-vapor-arm.snapshot',
+        'uni-app-x-framework-vapor-dev-arm.snapshot',
+        'uni-app-x-framework-vapor-x86_64.snapshot',
+        'uni-app-x-framework-vapor-dev-x86_64.snapshot'
+].join(':')
+
 android {
     namespace 'com.example.uniappx'
 
@@ -22,6 +32,9 @@ android {
         ndk {
             abiFilters 'arm64-v8a'
         }
+
+        // 只保留中文与 xxhdpi 资源，其他语言/密度的 resources 由系统回退
+        resConfigs 'zh', 'xxhdpi'
 
         buildFeatures {
             buildConfig true
@@ -44,20 +57,21 @@ android {
 
     androidResources {
         noCompress "uni-app-x-framework-vapor", "uni-app-x-framework-vapor-dev", "js"
-        ignoreAssetsPattern '!.svn:!.git:.*:!CVS:!thumbs.db:!picasa.ini:!*.scc:*~'
+        ignoreAssetsPattern assetIgnorePattern
     }
 
     aaptOptions {
         additionalParameters '--auto-add-overlay'
-        ignoreAssetsPattern '!.svn:!.git:.*:!CVS:!thumbs.db:!picasa.ini:!*.scc:*~'
+        ignoreAssetsPattern assetIgnorePattern
     }
 
     packagingOptions {
         pickFirst 'lib/*/libstlport_shared.so'
         pickFirst 'lib/*/libc++_shared.so'
+
         jniLibs {
-            // 不压缩 so，安装更快；若想再减小安装包改 true（安装变慢）
-            useLegacyPackaging false
+            // 压缩原生库，显著减小 APK；安装时会解压，首次安装稍慢
+            useLegacyPackaging true
         }
     }
 }
@@ -88,6 +102,7 @@ dependencies {
             'uni-getSystemInfo-release.aar',
             'uni-getSystemSetting-release.aar',
             'uni-media-release.aar',
+            'uni-modal-release.aar',
             'uni-openAppAuthorizeSetting-release.aar',
             'uni-prompt-release.aar',
             'uni-pullDownRefresh-release.aar',
@@ -127,4 +142,37 @@ dependencies {
     implementation "com.github.getActivity:XXPermissions:18.63"
     implementation "androidx.profileinstaller:profileinstaller:1.4.1"
     implementation "com.squareup.okhttp3:okhttp:3.12.12"
+}
+
+// aapt 的 ignoreAssetsPattern 对 assets 内的多级路径不生效，
+// 这里在合并完成后直接剔除只给其他 ABI / demo 用的资源。
+tasks.matching { it.name == 'mergeDebugAssets' || it.name == 'mergeReleaseAssets' }.configureEach { task ->
+    def isRelease = task.name == 'mergeReleaseAssets'
+    def variantAssetsRoot = layout.buildDirectory
+            .dir("intermediates/assets/${isRelease ? 'release' : 'debug'}")
+            .get().asFile
+    doLast {
+        def s = File.separator
+        variantAssetsRoot.traverse(type: groovy.io.FileType.FILES) { f ->
+            def p = f.absolutePath
+            // dev 运行时只给 debug 包用，release 包不需要
+            def devRuntime = p.endsWith("${s}uni-app-x-framework-vapor-dev") ||
+                    p.endsWith("${s}uni-app-x-framework-vapor-dev-arm64.snapshot")
+            if ((isRelease && devRuntime) ||
+                    p.contains("${s}x86_64${s}") ||
+                    // 原生库已放在 jniLibs，assets 里的 UASM so 副本是冗余的
+                    p.contains("${s}uasm${s}app-android${s}libs${s}") ||
+                    // 以下都是官方模板 demo 页用的静态资源，记账页面不引用
+                    p.contains("${s}test-video${s}") ||
+                    p.contains("${s}test-image${s}") ||
+                    p.contains("${s}test-audio${s}") ||
+                    p.contains("${s}static${s}app-android${s}test.apk") ||
+                    p.contains("${s}static${s}font${s}AlimamaDaoLiTi.otf") ||
+                    p.contains("${s}static${s}font${s}Pacifico-Regular.ttf") ||
+                    p.contains("${s}hybrid${s}html${s}privacy.html") ||
+                    p.contains("${s}uni-upgrade-center-app${s}static${s}")) {
+                f.delete()
+            }
+        }
+    }
 }
