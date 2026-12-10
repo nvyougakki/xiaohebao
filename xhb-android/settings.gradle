@@ -1,0 +1,38 @@
+pluginManagement {
+    repositories {
+        google {
+            content {
+                includeGroupByRegex("com\\.android.*")
+                includeGroupByRegex("com\\.google.*")
+                includeGroupByRegex("androidx.*")
+            }
+        }
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        flatDir { dirs('./plugins/') }
+        maven { url 'https://maven.aliyun.com/repository/google' }
+        maven { url 'https://maven.aliyun.com/repository/public' }
+        maven {url 'https://maven.aliyun.com/repository/central'}
+        maven {url 'https://maven.aliyun.com/repository/gradle-plugin'}
+        maven { url = uri("https://jitpack.io") }
+        google()
+        mavenCentral()
+        maven {url 'https://developer.huawei.com/repo/'}
+        maven {
+            url 'https://mvn.getui.com/nexus/content/repositories/releases'
+        }
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.name = "xv-native-project"
+// 只保留记账应用实际使用的模块；官方模板中的 demo 模块不参与构建。
+include ':app'
+include ':uniappx'

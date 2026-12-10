@@ -58,4 +58,34 @@ xhb-android/uniappx/libs/app-runtime-release.aar
 
 # HBuilderX 编译后同步到 Android 工程的 uni-app 应用资源，来源是 xhb-uniapp
 # （app-service.js、bytes、static 等均为生成副本），由 HBuilderX 重新生成即可
-xhb-android/app/src/main/assets/apps/
+xhb-android/app/src/main/assets/
+xhb-android/uniappx/src/main/assets/
+
+# HBuilderX 导出 Android 工程时生成的 SDK AAR 目录（含超过 Gitee 单文件上限的
+# app-runtime-release.aar / app-runtime-withicu-release.aar），由 HBuilderX 重新导出即可
+xhb-android/libs/
+
+# Android 官方模板残留的示例 Activity / 布局，本应用不依赖原生页面
+xhb-android/app/consumer-rules.keep
+xhb-android/app/src/main/java/
+xhb-android/app/src/main/res/layout/
+
+# Android Studio / DCloud 官方模板中的 demo 模块，不参与本应用构建
+xhb-android/native-button/
+xhb-android/native-time-picker/
+xhb-android/test-invoke-network-api/
+xhb-android/test-native-view/
+xhb-android/uni-appxvaporsimpledemo/
+xhb-android/uni-broadcast-demo/
+xhb-android/uni-getbatteryinfo/
+xhb-android/uni-openLocation/
+xhb-android/uni-usercapturescreen/
+xhb-android/uts-get-native-view/
+xhb-android/uts-openSchema/
+xhb-android/uts-progressNotification/
+xhb-android/uts-worker/
+xhb-android/uts-worker-plugin/
+
+# 本地备份与版本验证临时目录，不属于工程代码
+xhb-android - 副本/
+xhb-android/local-runtime-534/
