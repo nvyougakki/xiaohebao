@@ -14,15 +14,18 @@ def assetIgnorePattern = [
         'uni-app-x-framework-vapor-dev-x86_64.snapshot'
 ].join(':')
 
+// 正式包名与 uni-app 配置保持一致；debug 构建会自动追加 .debug 后缀。
+def releaseApplicationId = 'com.heyu.xiaohebao'
+
 android {
-    namespace 'com.example.uniappx'
+    namespace = releaseApplicationId
 
     compileSdk {
         version = release(36)
     }
 
     defaultConfig {
-        applicationId "com.example.uniappx"
+        applicationId releaseApplicationId
         minSdk 24
         targetSdk 36
         versionCode 1
@@ -33,7 +36,7 @@ android {
             abiFilters 'arm64-v8a'
         }
 
-        // 只保留中文与 xxhdpi 资源，其他语言/密度的 resources 由系统回退
+        // build tools 21+ 不支持一次过滤多个密度，保留 xxhdpi 即可，系统会自动缩放
         resConfigs 'zh', 'xxhdpi'
 
         buildFeatures {
@@ -45,6 +48,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Android Studio 直接运行到设备时加 .debug，和正式 release 包共存且不会互相覆盖数据。
+            applicationIdSuffix ".debug"
+        }
         release {
             minifyEnabled false
         }
