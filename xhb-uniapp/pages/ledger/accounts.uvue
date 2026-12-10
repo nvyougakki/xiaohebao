@@ -12,8 +12,11 @@
   <scroll-view class="scroll" direction="vertical" :show-scrollbar="false">
     <view class="page">
       <view class="total-card">
-        <text class="total-label">账户总资产</text>
-        <text class="total-value">¥{{ totalText }}</text>
+        <view class="total-label-row">
+          <text class="total-label">账户总资产</text>
+          <uni-icons :type="amountVisible ? 'eye' : 'eye-slash'" class="visibility-icon" @click="toggleAmountVisibility" />
+        </view>
+        <text class="total-value">¥{{ maskText(totalText) }}</text>
         <view class="total-meta">
           <text class="total-meta-text">{{ leafAccounts.length }} 个账户</text>
           <text class="total-meta-text">{{ recordCount }} 笔账单</text>
@@ -35,14 +38,14 @@
               <text class="account-name">{{ group.name }}</text>
               <text class="account-tag">一级账户 · {{ group.count }} 个二级账户</text>
             </view>
-            <text class="group-total">¥{{ group.total }}</text>
+            <text class="group-total">¥{{ maskText(group.total) }}</text>
             <uni-icons :type="group.expanded ? 'up' : 'down'" class="expand-arrow" />
           </view>
           <view v-if="group.expanded">
             <view v-for="child in group.children" :key="child.id" class="child-row" @click="openDetail(child.id)">
               <view class="child-dot" :style="{ backgroundColor: child.color }"></view>
               <text class="child-name">{{ child.name }}</text>
-              <text class="account-balance" :class="{ minus: child.balance < 0 }">¥{{ formatMoney(child.balance) }}</text>
+              <text class="account-balance" :class="{ minus: child.balance < 0 }">¥{{ maskText(formatMoney(child.balance)) }}</text>
               <uni-icons type="right" class="account-arrow" />
             </view>
             <view v-if="group.count == 0" class="child-empty"><text class="child-empty-text">还没有二级账户，点右上角「＋ 新增」添加</text></view>
@@ -60,7 +63,7 @@
               <text class="account-tag">{{ item.isDefault ? '默认账户' : '独立账户' }}</text>
             </view>
             <view class="account-right">
-              <text class="account-balance" :class="{ minus: item.balance < 0 }">¥{{ formatMoney(item.balance) }}</text>
+              <text class="account-balance" :class="{ minus: item.balance < 0 }">¥{{ maskText(formatMoney(item.balance)) }}</text>
               <uni-icons type="right" class="account-arrow" />
             </view>
           </view>
@@ -135,6 +138,32 @@
   const expandedIds = ref<number[]>([])
   const expandInitialized = ref(false)
   const EXPAND_CACHE_KEY = 'account_group_expanded'
+  const AMOUNT_VISIBLE_KEY = 'account_amount_visible'
+  const HIDDEN_AMOUNT_TEXT = '••••'
+
+  function readAmountVisible(): boolean {
+    try {
+      const cached = uni.getStorageSync(AMOUNT_VISIBLE_KEY)
+      return cached !== '0' && cached !== 0 && cached !== false
+    } catch (error) {
+      return true
+    }
+  }
+
+  const amountVisible = ref(readAmountVisible())
+
+  function toggleAmountVisibility(): void {
+    amountVisible.value = !amountVisible.value
+    try {
+      uni.setStorageSync(AMOUNT_VISIBLE_KEY, amountVisible.value ? '1' : '0')
+    } catch (error) {
+      console.error('保存金额显示状态失败', error)
+    }
+  }
+
+  function maskText(value: string): string {
+    return amountVisible.value ? value : HIDDEN_AMOUNT_TEXT
+  }
 
   // 缓存展开的一级账户 id，'v1:' 前缀用于区分「全部折叠」和「无缓存」
   function saveExpanded(): void {
@@ -232,7 +261,7 @@
     if (count == 0) return '暂无待报销账单，点此查看'
     let total = 0
     for (let i = 0; i < count; i++) total += pendingRecords.value[i].amount
-    return `${count} 笔待报销 · ¥${formatMoney(total)}`
+    return `${count} 笔待报销 · ¥${maskText(formatMoney(total))}`
   })
 
   function toggleGroup(groupId: number): void {
@@ -412,7 +441,9 @@
   .scroll { flex: 1; background-color: var(--background-color, #F6F7FB); }
   .page { padding: 12px 14px 30px 14px; }
   .total-card { padding: 18px; border-radius: 18px; background-image: linear-gradient(to bottom right, var(--app-card-gradient-start, #625BF6), var(--app-card-gradient-end, #8A7BF0)); }
+  .total-label-row { flex-direction: row; align-items: center; }
   .total-label { color: var(--app-card-label-color, #DCD9FF); font-size: 11px; }
+  .visibility-icon { color: var(--app-card-label-color, #DCD9FF); font-size: 14px; margin-left: 8px; padding: 3px; }
   .total-value { color: #FFFFFF; font-size: 32px; font-weight: 600; margin-top: 6px; }
   .total-meta { flex-direction: row; justify-content: space-between; margin-top: 10px; }
   .total-meta-text { color: var(--app-card-label-color, #DCD9FF); font-size: 10px; }
