@@ -83,7 +83,9 @@ dependencies {
     // 地图 / 广告 / 推送 / 人脸 / 直播 等无关 SDK。
     def coreAars = [
             'app-common-release.aar',
-            'app-runtime-release.aar',
+            // 仅保留 arm64-v8a 原生库并去掉 AGP 不使用的 prefab 副本，
+            // 由仓库内的裁剪脚本从 HBuilderX 导出的 app-runtime-release.aar 生成。
+            'app-runtime-arm64-release.aar',
             'breakpad-build-release.aar',
             'ext-component-release.aar',
             'uts-runtime-release.aar',

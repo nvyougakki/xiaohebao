@@ -61,9 +61,42 @@ xhb-android/uniappx/libs/app-runtime-release.aar
 xhb-android/app/src/main/assets/
 xhb-android/uniappx/src/main/assets/
 
-# HBuilderX 导出 Android 工程时生成的 SDK AAR 目录（含超过 Gitee 单文件上限的
-# app-runtime-release.aar / app-runtime-withicu-release.aar），由 HBuilderX 重新导出即可
-xhb-android/libs/
+# HBuilderX 导出 Android 工程时生成的 SDK AAR 目录。
+# 只入库 app 白名单里实际使用的 AAR（约 22MB）；原始运行时 AAR 超过 Gitee
+# 单文件 50MB 上限，改用 tools/trim-runtime-aar.py 生成的 arm64 裁剪版。
+xhb-android/libs/*
+!xhb-android/libs/app-common-release.aar
+!xhb-android/libs/app-runtime-arm64-release.aar
+!xhb-android/libs/breakpad-build-release.aar
+!xhb-android/libs/ext-component-release.aar
+!xhb-android/libs/uts-runtime-release.aar
+!xhb-android/libs/uni-convert2AbsFullPath-release.aar
+!xhb-android/libs/uni-crash-release.aar
+!xhb-android/libs/uni-dialogPage-release.aar
+!xhb-android/libs/uni-event-release.aar
+!xhb-android/libs/uni-exit-release.aar
+!xhb-android/libs/uni-fileSystemManager-release.aar
+!xhb-android/libs/uni-form-release.aar
+!xhb-android/libs/uni-getAccessibilityInfo-release.aar
+!xhb-android/libs/uni-getAppAuthorizeSetting-release.aar
+!xhb-android/libs/uni-getAppBaseInfo-release.aar
+!xhb-android/libs/uni-getDeviceInfo-release.aar
+!xhb-android/libs/uni-getElementById-release.aar
+!xhb-android/libs/uni-getSystemInfo-release.aar
+!xhb-android/libs/uni-getSystemSetting-release.aar
+!xhb-android/libs/uni-media-release.aar
+!xhb-android/libs/uni-modal-release.aar
+!xhb-android/libs/uni-openAppAuthorizeSetting-release.aar
+!xhb-android/libs/uni-prompt-release.aar
+!xhb-android/libs/uni-pullDownRefresh-release.aar
+!xhb-android/libs/uni-rpx2px-release.aar
+!xhb-android/libs/uni-secure-network-release.aar
+!xhb-android/libs/uni-showLoading-release.aar
+!xhb-android/libs/uni-storage-release.aar
+!xhb-android/libs/uni-theme-release.aar
+!xhb-android/libs/uni-uasm-release.aar
+!xhb-android/libs/uni-zstd-decompress-release.aar
+!xhb-android/libs/v8-inspector-release.aar
 
 # Android 官方模板残留的示例 Activity / 布局，本应用不依赖原生页面
 xhb-android/app/consumer-rules.keep
