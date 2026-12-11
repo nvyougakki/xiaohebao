@@ -51,7 +51,19 @@
       </view>
     </scroll-view>
 
-    <button class="add-button" hover-class="add-button-active" @click="addRecord"><text class="add-button-text">＋</text></button>
+    <view v-if="showQuick" class="quick-mask" @click="closeQuick"></view>
+    <view v-if="showQuick" class="quick-panel">
+      <text class="quick-title">当前账户 · 近半年常用</text>
+      <view v-if="quickItems.length > 0" class="quick-list">
+        <view v-for="item in quickItems" :key="item.id" class="quick-pill" hover-class="quick-pill-active" @click="chooseQuick(item)">
+          <text class="quick-pill-icon" :style="{ color: item.color }">{{ item.icon }}</text>
+          <text class="quick-pill-name">{{ item.name }}</text>
+        </view>
+      </view>
+      <view v-else class="quick-empty"><text class="quick-empty-text">该账户近半年还没有记账数据</text></view>
+      <view class="quick-footer" hover-class="quick-footer-active" @click="addRecord"><text class="quick-footer-text">普通记一笔 ›</text></view>
+    </view>
+    <button class="add-button" hover-class="add-button-active" @click="addRecord" @longpress="openQuick"><text class="add-button-text">＋</text></button>
 
     <view v-if="showEditor" class="mask" @click="closeEditor"></view>
     <view v-if="showEditor" class="sheet" :style="keyboardHeight > 0 ? { transform: 'translateY(-' + keyboardHeight + 'px)' } : {}">
@@ -92,9 +104,11 @@
 </template>
 
 <script setup lang="ts">
-  import { deleteAccount, deleteRecord, deleteTransfer, getAccount, getAccountRecords, getAccountTransfers, getLeafAccounts, getGroupAccounts, initDatabase, renameAccount, setAccountBalance, moveAccountToGroup } from '@/common/ledger/database'
+  import { deleteAccount, deleteRecord, deleteTransfer, getAccount, getAccountRecords, getAccountTransfers, getFrequentCategories, getLeafAccounts, getGroupAccounts, initDatabase, renameAccount, setAccountBalance, moveAccountToGroup } from '@/common/ledger/database'
+  import type { FrequentCategory } from '@/common/ledger/database'
   import { currentDate, formatMoney, summarize } from '@/common/ledger/model'
   import type { Account, LedgerRecord, Transfer } from '@/common/ledger/model'
+  import { readQuickCategoryLimit } from '@/common/storage'
   import { syncNativeTheme } from '@/common/theme'
 
   const accountId = ref(0)
@@ -111,8 +125,12 @@
   const recordBalanceChange = ref(true)
   const keyboardHeight = ref(0)
   const showActionMenu = ref(false)
+  const showQuick = ref(false)
+  const quickItems = ref<FrequentCategory[]>([])
+  let quickLongPressed = false
 
   const balanceText = computed((): string => formatMoney(account.value.balance))
+  const addDate = computed((): string => currentDate())
   const summary = computed(() => summarize(records.value))
   const incomeText = computed((): string => formatMoney(summary.value.income))
   const expenseText = computed((): string => formatMoney(summary.value.expense))
@@ -135,6 +153,41 @@
       console.error('读取账户详情失败', error)
       uni.showToast({ title: '账户读取失败', icon: 'none' })
     }
+  }
+
+  function addRecord(): void {
+    if (quickLongPressed) {
+      quickLongPressed = false
+      return
+    }
+    closeQuick()
+    uni.navigateTo({ url: `/pages/ledger/edit?accountId=${accountId.value}&date=${addDate.value}` })
+  }
+
+  async function openQuick(): Promise<void> {
+    quickLongPressed = true
+    setTimeout(() => { quickLongPressed = false }, 500)
+    if (showQuick.value) {
+      showQuick.value = false
+      return
+    }
+    try {
+      quickItems.value = await getFrequentCategories(readQuickCategoryLimit(), accountId.value, account.value.name)
+    } catch (error) {
+      console.error('读取常用分类失败', error)
+      quickItems.value = []
+      uni.showToast({ title: '读取常用分类失败', icon: 'none' })
+    }
+    showQuick.value = true
+  }
+
+  function closeQuick(): void {
+    showQuick.value = false
+  }
+
+  function chooseQuick(item: FrequentCategory): void {
+    closeQuick()
+    uni.navigateTo({ url: `/pages/ledger/edit?accountId=${accountId.value}&date=${addDate.value}&categoryId=${item.id}&categoryName=${item.name}&categoryType=${item.type}` })
   }
 
   function goBack(): void {
@@ -337,10 +390,6 @@
     })
   }
 
-  function addRecord(): void {
-    uni.navigateTo({ url: `/pages/ledger/edit?accountId=${accountId.value}&date=${currentDate()}` })
-  }
-
   onLoad((options: OnLoadOptions) => {
     const id = options['id']
     if (id != null) accountId.value = Number(id)
@@ -376,10 +425,22 @@
   .balance-currency { color: #FFFFFF; font-size: 18px; margin-right: 4px; }
   .balance-value { color: #FFFFFF; font-size: 30px; font-weight: 600; }
   .balance-edit-icon { color: #FFFFFF; font-size: 16px; margin-left: 10px; padding: 4px; opacity: 0.85; }
-  /* 与首页一致的悬浮记一笔按钮；低于弹窗层级，避免遮挡余额编辑 */
-  .add-button { position: absolute; right: 18px; bottom: calc(18px + var(--uni-safe-area-inset-bottom)); z-index: 10; width: 54px; height: 54px; padding: 0; border-radius: 18px; background-color: var(--app-primary-color, #6C63FF); box-shadow: 0 8px 20px #6C63FF45; }
+  .add-button { position: absolute; z-index: 23; right: 18px; bottom: calc(18px + var(--uni-safe-area-inset-bottom)); width: 54px; height: 54px; line-height: 54px; padding: 0; border-radius: 18px; background-color: var(--app-primary-color, #6C63FF); box-shadow: 0 8px 20px #6C63FF45; }
   .add-button-active { background-color: var(--app-primary-dark-color, #584FD8); }
-  .add-button-text { color: #FFFFFF; font-size: 28px; line-height: 54px; }
+  .add-button-text { color: #FFFFFF; font-size: 28px; line-height: 54px; font-weight: 300; }
+  .quick-mask { position: absolute; z-index: 21; left: 0; top: 0; right: 0; bottom: 0; }
+  .quick-panel { position: absolute; z-index: 22; right: 18px; bottom: calc(80px + var(--uni-safe-area-inset-bottom)); width: 230px; padding: 10px; border-radius: 14px; background-color: var(--list-background-color, #FFFFFF); box-shadow: 0 6px 18px #00000030; }
+  .quick-title { color: var(--active-color, #A0A0A0); font-size: 11px; }
+  .quick-list { flex-direction: row; flex-wrap: wrap; margin-top: 8px; }
+  .quick-pill { height: 28px; flex-direction: row; align-items: center; padding: 0 9px; margin: 0 6px 6px 0; border-radius: 14px; background-color: var(--active-background-color, #F4F4F9); }
+  .quick-pill-active { background-color: var(--app-primary-soft-color, #EFEEFF); }
+  .quick-pill-icon { font-size: 11px; font-weight: 600; margin-right: 4px; }
+  .quick-pill-name { color: var(--text-color, #333333); font-size: 12px; }
+  .quick-empty { padding: 18px 6px 14px 6px; align-items: center; }
+  .quick-empty-text { color: var(--active-color, #A0A0A0); font-size: 11px; }
+  .quick-footer { align-items: center; padding: 9px 0 2px 0; border-top-width: 1px; border-top-style: solid; border-top-color: var(--border-color, rgba(0, 0, 0, .06)); }
+  .quick-footer-active { opacity: 0.7; }
+  .quick-footer-text { color: var(--app-primary-color, #6C63FF); font-size: 12px; }
   .stat-row { flex-direction: row; margin-top: 14px; padding-top: 12px; border-top-width: 1px; border-top-style: solid; border-top-color: #FFFFFF26; }
   .stat-item { flex: 1; align-items: center; }
   .stat-label { color: #DCD9FF; font-size: 10px; }

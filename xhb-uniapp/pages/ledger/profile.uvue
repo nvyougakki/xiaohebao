@@ -36,6 +36,9 @@
 
     <text class="group-title">数据与安全</text>
     <view class="menu-card">
+      <view class="menu-row" @click="openSettings">
+        <view class="menu-icon gray"><text class="menu-icon-text">设</text></view><view class="menu-copy"><text class="menu-title">系统配置</text><text class="menu-desc">快捷记账分类数量等本地设置</text></view><uni-icons type="right" class="menu-arrow" />
+      </view>
       <view class="menu-row" @click="openDatabase">
         <view class="menu-icon blue"><text class="menu-icon-text blue-text">切</text></view><view class="menu-copy"><text class="menu-title">账单切换</text><text class="menu-desc">列出全部账单文件，可导入、切换或删除</text></view><uni-icons type="right" class="menu-arrow" />
       </view>
@@ -55,15 +58,34 @@
     <text class="version">小何包 · Version 1.0.0</text>
   </view>
   </scroll-view>
+
+  <view v-if="showSettings" class="settings-mask" @click="closeSettings"></view>
+  <view v-if="showSettings" class="settings-sheet">
+    <view class="settings-head">
+      <text class="settings-title">系统配置</text>
+      <uni-icons type="closeempty" class="settings-close" @click="closeSettings" />
+    </view>
+    <text class="settings-label">快捷记账展示分类数</text>
+    <text class="settings-hint">长按「＋」按钮时展示的常用分类数量</text>
+    <view class="settings-options">
+      <view v-for="n in limitOptions" :key="n" class="settings-option" :class="{ active: quickLimit == n }" @click="chooseLimit(n)">
+        <text class="settings-option-text" :class="{ active: quickLimit == n }">{{ n }}</text>
+      </view>
+    </view>
+  </view>
 </template>
 
 <script setup lang="ts">
   import { clearAllRecords, getAllRecords, getDatabasePath, initDatabase } from '@/common/ledger/database'
   import { currentMonth, formatMoney, pad2, summarize } from '@/common/ledger/model'
   import type { LedgerRecord } from '@/common/ledger/model'
+  import { readQuickCategoryLimit, writeQuickCategoryLimit } from '@/common/storage'
   import { syncNativeTheme } from '@/common/theme'
 
   const records = ref<LedgerRecord[]>([])
+  const showSettings = ref(false)
+  const quickLimit = ref(readQuickCategoryLimit())
+  const limitOptions = [5, 6, 7, 8]
   const summary = computed(() => summarize(records.value))
   const balanceText = computed((): string => formatMoney(summary.value.income - summary.value.expense))
   const recordDays = computed((): number => {
@@ -83,6 +105,22 @@
       console.error('读取账户数据失败', error)
       uni.showToast({ title: '数据读取失败', icon: 'none' })
     }
+  }
+
+  function openSettings(): void {
+    quickLimit.value = readQuickCategoryLimit()
+    showSettings.value = true
+  }
+
+  function closeSettings(): void {
+    showSettings.value = false
+  }
+
+  function chooseLimit(value: number): void {
+    quickLimit.value = value
+    writeQuickCategoryLimit(value)
+    uni.showToast({ title: `已设为 ${value} 个`, icon: 'success' })
+    closeSettings()
   }
 
   function openBudget(): void {
@@ -262,6 +300,7 @@
   .menu-icon.amber { background-color: var(--app-warning-soft-color, #FFF3E2); }
   .menu-icon.green { background-color: var(--app-success-soft-color, #E4F6EF); }
   .menu-icon.red { background-color: var(--app-danger-soft-color, #FDECEE); }
+  .menu-icon.gray { background-color: var(--active-background-color, #F4F4F9); }
   .menu-icon-text { color: var(--app-primary-color, #6C63FF); font-size: 14px; font-weight: 600; }
   .orange-text { color: var(--app-warning-color, #D98A1F); }
   .amber-text { color: var(--app-warning-color, #D98A1F); }
@@ -279,4 +318,16 @@
   .local-points { flex-direction: row; margin-top: 11px; }
   .local-point { padding: 4px 7px; margin-right: 7px; border-radius: 7px; background-color: var(--active-background-color, #FFFFFF90); color: var(--text-color, #333333); font-size: 9px; }
   .version { text-align: center; color: var(--active-color, #A0A0A0); font-size: 10px; margin-top: 20px; }
+  .settings-mask { position: absolute; left: 0; top: 0; right: 0; bottom: 0; z-index: 20; background-color: #00000055; }
+  .settings-sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 21; padding: 20px 18px calc(20px + var(--uni-safe-area-inset-bottom)) 18px; border-top-left-radius: 24px; border-top-right-radius: 24px; background-color: var(--list-background-color, #FFFFFF); }
+  .settings-head { flex-direction: row; align-items: center; justify-content: space-between; }
+  .settings-title { color: var(--text-color, #333333); font-size: 17px; font-weight: 600; }
+  .settings-close { color: var(--active-color, #A0A0A0); font-size: 26px; line-height: 26px; padding: 0 4px; }
+  .settings-label { color: var(--text-color, #333333); font-size: 13px; margin-top: 18px; }
+  .settings-hint { color: var(--active-color, #A0A0A0); font-size: 10px; margin-top: 5px; }
+  .settings-options { flex-direction: row; margin-top: 14px; }
+  .settings-option { width: 50px; height: 38px; margin-right: 10px; border-radius: 12px; background-color: var(--active-background-color, #F4F4F9); align-items: center; justify-content: center; }
+  .settings-option.active { background-color: var(--app-primary-color, #6C63FF); }
+  .settings-option-text { color: var(--text-color, #333333); font-size: 15px; font-weight: 600; }
+  .settings-option-text.active { color: #FFFFFF; }
 </style>

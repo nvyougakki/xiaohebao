@@ -1,4 +1,4 @@
-import { DEFAULT_CATEGORY_TREE, currentDate, currentTime, pad2, shiftMonth } from './model'
+import { DEFAULT_CATEGORY_TREE, currentDate, currentMonth, currentTime, pad2, shiftMonth } from './model'
 import type { Account, Category, LedgerRecord, RecordType, Transfer } from './model'
 
 let database: any = null
@@ -10,6 +10,10 @@ let initError = ''
 const ADJUST_CATEGORY = '账户调整'
 const ADJUST_ICON = '调'
 const ADJUST_COLOR = '#6C63FF'
+
+export interface FrequentCategory extends Category {
+  useCount: number
+}
 
 export function getDatabaseError(): string {
   return initError
@@ -852,6 +856,93 @@ export async function getMonthRecords(month: string): Promise<LedgerRecord[]> {
   const rows = database.prepare('SELECT * FROM ledger_records WHERE occurred_at >= ? AND occurred_at < ? ORDER BY occurred_at DESC, id DESC')
     .all(`${month}-01 00:00`, `${shiftMonth(month, 1)}-01 00:00`) as Array<any>
   return rows.map((row: any): LedgerRecord => toRecord(row))
+}
+
+// 最近半年使用次数最多的二级分类（快捷记账用）
+export async function getFrequentCategories(limit: number = 5, accountId: number = 0, accountName: string = ''): Promise<FrequentCategory[]> {
+  await initDatabase()
+  const records = await getAllRecords()
+  const since = `${shiftMonth(currentMonth(), -6)}-01`
+  const scoped: LedgerRecord[] = []
+  for (let i = 0; i < records.length; i++) {
+    const record = records[i]
+    if (accountId > 0) {
+      // 与账户明细保持同一口径：优先按 account_id，旧账单按账户名匹配
+      if (record.accountId != accountId && !(record.accountId == 0 && record.account == accountName)) continue
+    }
+    scoped.push(record)
+  }
+  const recent: LedgerRecord[] = []
+  for (let i = 0; i < scoped.length; i++) {
+    if (scoped[i].occurredAt.substring(0, 10) >= since) recent.push(scoped[i])
+  }
+  // 半年内没有记录时退回该账户的全部记录，避免面板一直为空
+  const source = recent.length > 0 ? recent : scoped
+  const categories = (await getCategories('expense')).concat(await getCategories('income'))
+  const parentIds: number[] = []
+  for (let i = 0; i < categories.length; i++) {
+    const parentId = categories[i].parentId
+    if (parentId > 0 && parentIds.indexOf(parentId) < 0) parentIds.push(parentId)
+  }
+  // 按「类型 + 分类名」统计次数
+  const keys: string[] = []
+  const counts: number[] = []
+  const samples: LedgerRecord[] = []
+  for (let i = 0; i < source.length; i++) {
+    const record = source[i]
+    if (record.category.length == 0) continue
+    const key = `${record.type}|${record.category}`
+    const at = keys.indexOf(key)
+    if (at >= 0) {
+      counts[at] = counts[at] + 1
+    } else {
+      keys.push(key)
+      counts.push(1)
+      samples.push(record)
+    }
+  }
+  const order: number[] = []
+  for (let i = 0; i < keys.length; i++) order.push(i)
+  for (let i = 0; i < order.length; i++) {
+    for (let j = i + 1; j < order.length; j++) {
+      if (counts[order[j]] > counts[order[i]]) {
+        const tmp = order[i]
+        order[i] = order[j]
+        order[j] = tmp
+      }
+    }
+  }
+  const result: FrequentCategory[] = []
+  for (let i = 0; i < order.length && result.length < limit; i++) {
+    const record = samples[order[i]]
+    let matched: Category | null = null
+    // 优先匹配二级分类
+    for (let j = 0; j < categories.length; j++) {
+      const item = categories[j]
+      if (item.type == record.type && item.name == record.category && item.parentId > 0 && parentIds.indexOf(item.id) < 0) matched = item
+    }
+    if (matched == null) {
+      // 其次匹配任意现有分类（含一级），保证有记录就能展示
+      for (let j = 0; j < categories.length; j++) {
+        const item = categories[j]
+        if (item.type == record.type && item.name == record.category) matched = item
+      }
+    }
+    if (matched != null) {
+      result.push({
+        id: matched.id, name: matched.name, type: matched.type, icon: matched.icon, color: matched.color,
+        isDefault: matched.isDefault, parentId: matched.parentId, sortOrder: matched.sortOrder,
+        useCount: counts[order[i]]
+      })
+    } else {
+      // 分类表里已删除的分类，用账单里的快照兜底
+      result.push({
+        id: -1, name: record.category, type: record.type, icon: record.icon, color: record.color,
+        isDefault: false, parentId: 0, sortOrder: 0, useCount: counts[order[i]]
+      })
+    }
+  }
+  return result
 }
 
 export async function getYearRecords(year: number): Promise<LedgerRecord[]> {

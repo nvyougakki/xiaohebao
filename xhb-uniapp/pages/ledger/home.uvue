@@ -91,20 +91,37 @@
       </view>
     </scroll-view>
 
-    <button class="add-button" hover-class="add-button-active" @click="addRecord"><text class="add-button-text">＋</text></button>
+    <view v-if="showQuick" class="quick-mask" @click="closeQuick"></view>
+    <view v-if="showQuick" class="quick-panel">
+      <text class="quick-title">快捷记账 · 近半年常用</text>
+      <view v-if="quickItems.length > 0" class="quick-list">
+        <view v-for="item in quickItems" :key="item.id" class="quick-pill" hover-class="quick-pill-active" @click="chooseQuick(item)">
+          <text class="quick-pill-icon" :style="{ color: item.color }">{{ item.icon }}</text>
+          <text class="quick-pill-name">{{ item.name }}</text>
+        </view>
+      </view>
+      <view v-else class="quick-empty"><text class="quick-empty-text">近半年还没有记账数据，先记一笔吧</text></view>
+      <view class="quick-footer" hover-class="quick-footer-active" @click="addRecord"><text class="quick-footer-text">普通记一笔 ›</text></view>
+    </view>
+    <button class="add-button" hover-class="add-button-active" @click="addRecord" @longpress="openQuick"><text class="add-button-text">＋</text></button>
   </view>
 </template>
 
 <script setup lang="ts">
-  import { deleteRecord, getBudget, getMonthRecords, initDatabase } from '@/common/ledger/database'
+  import { deleteRecord, getBudget, getFrequentCategories, getMonthRecords, initDatabase } from '@/common/ledger/database'
+  import type { FrequentCategory } from '@/common/ledger/database'
   import { currentDate, currentMonth, formatMoney, monthTitle, shiftMonth, summarize } from '@/common/ledger/model'
   import type { LedgerRecord } from '@/common/ledger/model'
+  import { readQuickCategoryLimit } from '@/common/storage'
   import { syncNativeTheme } from '@/common/theme'
 
   const selectedMonth = ref(currentMonth())
   const records = ref<LedgerRecord[]>([])
   const budget = ref(0)
   const isLoading = ref(false)
+  const showQuick = ref(false)
+  const quickItems = ref<FrequentCategory[]>([])
+  let quickLongPressed = false
 
   const monthText = computed((): string => monthTitle(selectedMonth.value))
   const summary = computed(() => summarize(records.value))
@@ -125,6 +142,7 @@
     return `已使用 ${progressWidth.value}%`
   })
   const recentRecords = computed((): LedgerRecord[] => records.value.slice(0, 5))
+  const addDate = computed((): string => selectedMonth.value == currentMonth() ? currentDate() : `${selectedMonth.value}-01`)
   const activeDays = computed((): number => {
     const days: string[] = []
     for (let i = 0; i < records.value.length; i++) {
@@ -162,8 +180,38 @@
   }
 
   function addRecord(): void {
-    const date = selectedMonth.value == currentMonth() ? currentDate() : `${selectedMonth.value}-01`
-    uni.navigateTo({ url: `/pages/ledger/edit?date=${date}` })
+    if (quickLongPressed) {
+      quickLongPressed = false
+      return
+    }
+    closeQuick()
+    uni.navigateTo({ url: `/pages/ledger/edit?date=${addDate.value}` })
+  }
+
+  async function openQuick(): Promise<void> {
+    quickLongPressed = true
+    setTimeout(() => { quickLongPressed = false }, 500)
+    if (showQuick.value) {
+      showQuick.value = false
+      return
+    }
+    try {
+      quickItems.value = await getFrequentCategories(readQuickCategoryLimit())
+    } catch (error) {
+      console.error('读取常用分类失败', error)
+      quickItems.value = []
+      uni.showToast({ title: '读取常用分类失败', icon: 'none' })
+    }
+    showQuick.value = true
+  }
+
+  function closeQuick(): void {
+    showQuick.value = false
+  }
+
+  function chooseQuick(item: FrequentCategory): void {
+    closeQuick()
+    uni.navigateTo({ url: `/pages/ledger/edit?date=${addDate.value}&categoryId=${item.id}&categoryName=${item.name}&categoryType=${item.type}` })
   }
 
   function openRecord(id: number): void {
@@ -284,7 +332,20 @@
   .empty-desc { color: var(--active-color, #A0A0A0); font-size: 11px; margin-top: 6px; }
   .empty-button { width: 100px; height: 34px; line-height: 34px; padding: 0; margin-top: 14px; border-radius: 17px; background-color: var(--app-primary-color, #6C63FF); }
   .empty-button-text { color: #FFFFFF; font-size: 12px; line-height: 34px; }
-  .add-button { position: absolute; z-index: 10; right: 18px; bottom: calc(18px + var(--uni-safe-area-inset-bottom)); width: 54px; height: 54px; line-height: 54px; padding: 0; border-radius: 18px; background-color: var(--app-primary-color, #6C63FF); box-shadow: 0 8px 20px #6C63FF45; }
+  .add-button { position: absolute; z-index: 23; right: 18px; bottom: calc(18px + var(--uni-safe-area-inset-bottom)); width: 54px; height: 54px; line-height: 54px; padding: 0; border-radius: 18px; background-color: var(--app-primary-color, #6C63FF); box-shadow: 0 8px 20px #6C63FF45; }
   .add-button-active { background-color: var(--app-primary-dark-color, #584FD8); }
   .add-button-text { color: #FFFFFF; font-size: 28px; line-height: 54px; font-weight: 300; }
+  .quick-mask { position: absolute; z-index: 21; left: 0; top: 0; right: 0; bottom: 0; }
+  .quick-panel { position: absolute; z-index: 22; right: 18px; bottom: calc(80px + var(--uni-safe-area-inset-bottom)); width: 230px; padding: 10px; border-radius: 14px; background-color: var(--list-background-color, #FFFFFF); box-shadow: 0 6px 18px #00000030; }
+  .quick-title { color: var(--active-color, #A0A0A0); font-size: 11px; }
+  .quick-list { flex-direction: row; flex-wrap: wrap; margin-top: 8px; }
+  .quick-pill { height: 28px; flex-direction: row; align-items: center; padding: 0 9px; margin: 0 6px 6px 0; border-radius: 14px; background-color: var(--active-background-color, #F4F4F9); }
+  .quick-pill-active { background-color: var(--app-primary-soft-color, #EFEEFF); }
+  .quick-pill-icon { font-size: 11px; font-weight: 600; margin-right: 4px; }
+  .quick-pill-name { color: var(--text-color, #333333); font-size: 12px; }
+  .quick-empty { padding: 18px 6px 14px 6px; align-items: center; }
+  .quick-empty-text { color: var(--active-color, #A0A0A0); font-size: 11px; }
+  .quick-footer { align-items: center; padding: 9px 0 2px 0; border-top-width: 1px; border-top-style: solid; border-top-color: var(--border-color, rgba(0, 0, 0, .06)); }
+  .quick-footer-active { opacity: 0.7; }
+  .quick-footer-text { color: var(--app-primary-color, #6C63FF); font-size: 12px; }
 </style>

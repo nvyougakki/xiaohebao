@@ -125,6 +125,7 @@
   import { addAccount, deleteAccount, getAccounts, getAllRecords, initDatabase } from '@/common/ledger/database'
   import { CATEGORY_COLORS, formatMoney } from '@/common/ledger/model'
   import type { Account, LedgerRecord } from '@/common/ledger/model'
+  import { readStorageString, writeStorageString } from '@/common/storage'
   import { syncNativeTheme } from '@/common/theme'
 
   const accounts = ref<Account[]>([])
@@ -142,23 +143,15 @@
   const HIDDEN_AMOUNT_TEXT = '••••'
 
   function readAmountVisible(): boolean {
-    try {
-      const cached = uni.getStorageSync(AMOUNT_VISIBLE_KEY)
-      return cached !== '0' && cached !== 0 && cached !== false
-    } catch (error) {
-      return true
-    }
+    const cached = readStorageString(AMOUNT_VISIBLE_KEY, '1')
+    return cached != '0' && cached != 'false'
   }
 
   const amountVisible = ref(readAmountVisible())
 
   function toggleAmountVisibility(): void {
     amountVisible.value = !amountVisible.value
-    try {
-      uni.setStorageSync(AMOUNT_VISIBLE_KEY, amountVisible.value ? '1' : '0')
-    } catch (error) {
-      console.error('保存金额显示状态失败', error)
-    }
+    writeStorageString(AMOUNT_VISIBLE_KEY, amountVisible.value ? '1' : '0')
   }
 
   function maskText(value: string): string {
@@ -167,27 +160,20 @@
 
   // 缓存展开的一级账户 id，'v1:' 前缀用于区分「全部折叠」和「无缓存」
   function saveExpanded(): void {
-    try {
-      uni.setStorageSync(EXPAND_CACHE_KEY, `v1:${expandedIds.value.join(',')}`)
-    } catch (error) {
-      console.error('保存折叠状态失败', error)
-    }
+    writeStorageString(EXPAND_CACHE_KEY, `v1:${expandedIds.value.join(',')}`)
   }
 
   function readExpandedCache(): number[] | null {
-    try {
-      const cached = uni.getStorageSync(EXPAND_CACHE_KEY)
-      const text = cached == null ? '' : `${cached}`
-      if (!text.startsWith('v1:')) return null
-      const ids: number[] = []
-      const parts = text.substring(3).split(',')
-      for (let i = 0; i < parts.length; i++) {
-        if (parts[i].length > 0) ids.push(Number(parts[i]))
-      }
-      return ids
-    } catch (error) {
-      return null
+    const text = readStorageString(EXPAND_CACHE_KEY, '')
+    if (!text.startsWith('v1:')) return null
+    const ids: number[] = []
+    const parts = text.substring(3).split(',')
+    for (let i = 0; i < parts.length; i++) {
+      if (parts[i].length == 0) continue
+      const id = Number(parts[i])
+      if (!isNaN(id)) ids.push(id)
     }
+    return ids
   }
 
   type GroupView = {

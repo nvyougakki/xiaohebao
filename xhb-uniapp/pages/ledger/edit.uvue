@@ -116,6 +116,9 @@
   const dateTimeValueText = computed((): string => `${occurredDate.value} ${occurredTime.value}`)
   const accountIndex = ref(0)
   const presetAccountId = ref(0)
+  const presetCategoryId = ref(0)
+  const presetCategoryName = ref('')
+  const presetCategoryType = ref<RecordType>('expense')
   const note = ref('')
   const isSaving = ref(false)
   // 待报销：新记账可勾选；编辑时为已存在的报销状态（1 待报销，2 已报销）
@@ -239,9 +242,23 @@
         }
         fromIndex.value = accountIndex.value < accounts.value.length ? accountIndex.value : 0
         toIndex.value = accounts.value.length > 1 ? (fromIndex.value == 0 ? 1 : 0) : 0
-        const roots = rootCategories.value
-        if (roots.length > 0) {
-          selectRoot(roots[0].id)
+        let preset: Category | null = null
+        for (let i = 0; i < categories.value.length; i++) {
+          if (categories.value[i].id == presetCategoryId.value) preset = categories.value[i]
+        }
+        if (preset == null && presetCategoryName.value.length > 0) {
+          for (let i = 0; i < categories.value.length; i++) {
+            const item = categories.value[i]
+            if (item.name == presetCategoryName.value && item.type == presetCategoryType.value) preset = item
+          }
+        }
+        if (preset != null) {
+          mode.value = preset.type == 'income' ? 'income' : 'expense'
+          selectedRootId.value = preset.parentId == 0 ? preset.id : preset.parentId
+          selectedCategoryId.value = preset.id
+        } else {
+          const roots = rootCategories.value
+          if (roots.length > 0) selectRoot(roots[0].id)
         }
       }
     } catch (error) {
@@ -539,6 +556,12 @@
     }
     const accountId = options['accountId']
     if (accountId != null) presetAccountId.value = Number(accountId)
+    const categoryId = options['categoryId']
+    if (categoryId != null) presetCategoryId.value = Number(categoryId)
+    const categoryName = options['categoryName']
+    if (categoryName != null && categoryName.length > 0) presetCategoryName.value = categoryName
+    const categoryType = options['categoryType']
+    if (categoryType == 'income' || categoryType == 'expense') presetCategoryType.value = categoryType
     loadPage()
   })
 </script>
