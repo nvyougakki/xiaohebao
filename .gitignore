@@ -48,9 +48,13 @@ gradle-app.setting
 # Android 打包产物与签名材料
 xhb-android/app/*.apk
 xhb-android/app/*.aab
+xhb-android/app/release/
 *.jks
 *.keystore
 signing.properties
+
+# 本地资源同步辅助脚本（个人环境使用，非项目必需）
+copy_assets.bat
 
 # HBuilderX 导出 Android 工程时生成的 uni-app x 运行时，约 120MB，
 # 超过 Gitee 免费仓库 50MB 单文件上限；本地由 HBuilderX 重新生成即可，不入库

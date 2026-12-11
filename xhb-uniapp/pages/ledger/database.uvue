@@ -126,7 +126,11 @@
     } catch (error) {
       uni.hideLoading()
       console.error('导入账单失败', error)
-      uni.showToast({ title: '导入失败：文件不是有效的账单文件', icon: 'none' })
+      const message = `${error}`
+      uni.showToast({
+        title: message.length > 0 && message.length <= 40 ? `导入失败：${message}` : '导入失败，请重试',
+        icon: 'none'
+      })
     }
   }
 

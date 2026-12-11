@@ -81,6 +81,7 @@
   import type { LedgerRecord } from '@/common/ledger/model'
   import { readQuickCategoryLimit, writeQuickCategoryLimit } from '@/common/storage'
   import { syncNativeTheme } from '@/common/theme'
+  import { exportFileToDownloads } from '@/uni_modules/uts-export-download'
 
   const records = ref<LedgerRecord[]>([])
   const showSettings = ref(false)
@@ -148,7 +149,7 @@
   function confirmExport(): void {
     uni.showModal({
       title: '导出账单',
-      content: '将把当前账单文件复制到手机 Download/小何包 目录，确定要导出吗？',
+      content: '将把当前账单文件保存到手机 Download/小何包 目录，无需授权文件访问权限，确定要导出吗？',
       confirmText: '导出',
       success: async (result) => {
         if (!result.confirm) return
@@ -166,58 +167,38 @@
         return
       }
       const fileName = `xiaohebao_${timeStamp()}.db`
-      const fs = uni.getFileSystemManager()
-      const publicDir = '/storage/emulated/0/Download/小何包'
+
+      // Android 10+ 通过 MediaStore.Downloads 写入公共下载目录，无需「所有文件访问权限」
       try {
-        fs.mkdirSync(publicDir, true)
-      } catch (mkdirError) {
-        // 目录已存在时会抛错，忽略即可
-        console.log('导出目录已存在或创建失败，继续尝试写入', mkdirError)
+        const uri = exportFileToDownloads(source, fileName, '小何包')
+        if (uri.length > 0) {
+          uni.showModal({
+            title: '导出成功',
+            content: `数据库文件已保存到：\nDownload/小何包/${fileName}\n\n可在手机「文件管理 → 下载」中查看。`,
+            showCancel: false,
+            confirmText: '知道了'
+          })
+          return
+        }
+        console.error('MediaStore 导出返回空值，尝试保存到应用目录')
+      } catch (mediaError) {
+        console.error('MediaStore 导出失败', mediaError)
       }
+
+      // 旧系统或 MediaStore 不可用：回退到应用私有目录，仍不需要任何权限
       try {
-        const target = `${publicDir}/${fileName}`
-        fs.copyFileSync(source, target)
+        const fallback = `${uni.env.USER_DATA_PATH}/${fileName}`
+        uni.getFileSystemManager().copyFileSync(source, fallback)
         uni.showModal({
-          title: '导出成功',
-          content: `数据库文件已保存到：\n${target}`,
+          title: '已保存到应用目录',
+          content: `文件路径：\n${fallback}\n\n当前系统不支持直接写入 Download 目录，可在支持 MediaStore 的设备上重新导出。`,
           showCancel: false,
           confirmText: '知道了'
         })
-        return
-      } catch (publicError) {
-        console.error('写入公共下载目录失败', publicError)
+      } catch (fallbackError) {
+        console.error('写入应用目录失败', fallbackError)
+        uni.showToast({ title: '导出失败，请重试', icon: 'none' })
       }
-      // 写入公共目录失败：通常是 Android 11+ 未授予「所有文件访问权限」
-      uni.showModal({
-        title: '需要文件访问权限',
-        content: 'Android 11 及以上系统需要授予「所有文件访问权限」，才能把数据库写入手机 Download/小何包 目录。开启后回来重新导出即可。',
-        confirmText: '去设置',
-        cancelText: '存到应用目录',
-        success: (result) => {
-          if (result.confirm) {
-            try {
-              uni.openAppAuthorizeSetting({})
-            } catch (settingError) {
-              console.error('打开权限设置失败', settingError)
-              uni.showToast({ title: '请到系统设置中授权', icon: 'none' })
-            }
-            return
-          }
-          try {
-            const fallback = `${uni.env.USER_DATA_PATH}/${fileName}`
-            uni.getFileSystemManager().copyFileSync(source, fallback)
-            uni.showModal({
-              title: '已保存到应用目录',
-              content: `文件路径：\n${fallback}\n\n如需放到手机 Download 目录，请授予「所有文件访问权限」后再导出一次。`,
-              showCancel: false,
-              confirmText: '知道了'
-            })
-          } catch (fallbackError) {
-            console.error('写入应用目录失败', fallbackError)
-            uni.showToast({ title: '导出失败，请重试', icon: 'none' })
-          }
-        }
-      })
     } catch (error) {
       console.error('导出数据库失败', error)
       uni.showToast({ title: '导出失败，请重试', icon: 'none' })

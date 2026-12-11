@@ -1,0 +1,78 @@
+import Build from 'android.os.Build';
+import Context from 'android.content.Context';
+import ContentValues from 'android.content.ContentValues';
+import MediaStore from 'android.provider.MediaStore';
+import File from 'java.io.File';
+import FileInputStream from 'java.io.FileInputStream';
+import OutputStream from 'java.io.OutputStream';
+import { UTSAndroid } from 'io.dcloud.uts';
+
+/**
+ * 把应用私有目录下的文件复制到公共 Download 子目录。
+ * Android 10+ 使用 MediaStore.Downloads，无需「所有文件访问权限」。
+ * Android 9 及以下返回空字符串，由调用方回退到应用私有目录。
+ * @param sourcePath 应用内源文件绝对路径
+ * @param displayName 保存到 Download 的文件名
+ * @param subDir Download 下的子目录，例如 "小何包"
+ * @return MediaStore URI 字符串；失败返回空字符串
+ */
+export function exportFileToDownloads(sourcePath : string, displayName : string, subDir : string) : string {
+  if (Build.VERSION.SDK_INT < 29) {
+    return ''
+  }
+  try {
+    const context = UTSAndroid.getAppContext() as Context
+    const resolver = context.getContentResolver()
+
+    const values = new ContentValues()
+    values.put(MediaStore.Downloads.DISPLAY_NAME, displayName)
+    values.put(MediaStore.Downloads.MIME_TYPE, 'application/octet-stream')
+    const relative = subDir.length > 0 ? 'Download/' + subDir : 'Download'
+    values.put(MediaStore.Downloads.RELATIVE_PATH, relative)
+    values.put(MediaStore.Downloads.IS_PENDING, 1)
+
+    const uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+    if (uri == null) {
+      console.error('[uts-export-download] MediaStore insert failed')
+      return ''
+    }
+
+    let input : FileInputStream | null = null
+    let output : OutputStream | null = null
+    try {
+      output = resolver.openOutputStream(uri)
+      if (output == null) {
+        resolver.delete(uri, null, null)
+        return ''
+      }
+      input = new FileInputStream(new File(sourcePath))
+
+      const buffer = new ByteArray(8192)
+      let count = input.read(buffer)
+      while (count > 0) {
+        output.write(buffer, 0, count)
+        count = input.read(buffer)
+      }
+      output.flush()
+
+      values.clear()
+      values.put(MediaStore.Downloads.IS_PENDING, 0)
+      resolver.update(uri, values, null, null)
+      return uri.toString()
+    } catch (error) {
+      resolver.delete(uri, null, null)
+      console.error('[uts-export-download] copy failed', error)
+      return ''
+    } finally {
+      if (input != null) {
+        input.close()
+      }
+      if (output != null) {
+        output.close()
+      }
+    }
+  } catch (error) {
+    console.error('[uts-export-download] unexpected error', error)
+    return ''
+  }
+}

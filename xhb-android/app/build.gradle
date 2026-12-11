@@ -17,6 +17,14 @@ def assetIgnorePattern = [
 // 正式包名与 uni-app 配置保持一致；debug 构建会自动追加 .debug 后缀。
 def releaseApplicationId = 'com.heyu.xiaohebao'
 
+// Release 签名信息放在项目根目录的 signing.properties（已被 .gitignore 忽略）。
+// 新 clone 的机器缺少该文件时，release 会退化为未签名包，不阻断 debug 构建。
+def signingProps = new Properties()
+def signingPropsFile = rootProject.file('signing.properties')
+if (signingPropsFile.exists()) {
+    signingProps.load(new FileInputStream(signingPropsFile))
+}
+
 android {
     namespace = releaseApplicationId
 
@@ -47,6 +55,20 @@ android {
         buildConfigField 'String[]', 'UTSHooksClassArray', '{}'
     }
 
+    signingConfigs {
+        release {
+            if (signingPropsFile.exists()) {
+                storeFile rootProject.file(signingProps.getProperty('storeFile'))
+                storePassword signingProps.getProperty('storePassword')
+                keyAlias signingProps.getProperty('keyAlias')
+                keyPassword signingProps.getProperty('keyPassword')
+                // 同时启用 v1/v2 签名，覆盖新旧 Android 系统
+                v1SigningEnabled true
+                v2SigningEnabled true
+            }
+        }
+    }
+
     buildTypes {
         debug {
             // Android Studio 直接运行到设备时加 .debug，和正式 release 包共存且不会互相覆盖数据。
@@ -54,6 +76,9 @@ android {
         }
         release {
             minifyEnabled false
+            if (signingPropsFile.exists()) {
+                signingConfig signingConfigs.release
+            }
         }
     }
 
@@ -85,6 +110,7 @@ android {
 
 dependencies {
     implementation project(':uniappx')
+    implementation project(':uts-export-download')
 
     // 只加载记账应用真正需要的 uni-app x 模块，排除官方 demo 里的
     // 地图 / 广告 / 推送 / 人脸 / 直播 等无关 SDK。

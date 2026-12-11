@@ -1,5 +1,6 @@
 import { DEFAULT_CATEGORY_TREE, currentDate, currentMonth, currentTime, pad2, shiftMonth } from './model'
 import type { Account, Category, LedgerRecord, RecordType, Transfer } from './model'
+import { readStorageString, writeStorageString } from '../storage'
 
 let database: any = null
 let sqliteModule: any = null
@@ -10,6 +11,109 @@ let initError = ''
 const ADJUST_CATEGORY = '账户调整'
 const ADJUST_ICON = '调'
 const ADJUST_COLOR = '#6C63FF'
+
+// 当前 App 支持的数据库结构版本。新增表结构变更时 +1，并追加一条 MIGRATIONS。
+const DB_VERSION = 1
+
+const CREATE_SCHEMA_SQL = `
+  CREATE TABLE IF NOT EXISTS ledger_records (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    type TEXT NOT NULL,
+    amount INTEGER NOT NULL,
+    category TEXT NOT NULL,
+    icon TEXT NOT NULL,
+    color TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    account TEXT NOT NULL DEFAULT '',
+    account_id INTEGER NOT NULL DEFAULT 0,
+    occurred_at TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS ledger_categories (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    type TEXT NOT NULL,
+    icon TEXT NOT NULL,
+    color TEXT NOT NULL,
+    is_default INTEGER NOT NULL DEFAULT 0,
+    parent_id INTEGER NOT NULL DEFAULT 0,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    UNIQUE(name, type)
+  );
+  CREATE TABLE IF NOT EXISTS ledger_accounts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE,
+    balance INTEGER NOT NULL DEFAULT 0,
+    icon TEXT NOT NULL DEFAULT '账',
+    color TEXT NOT NULL DEFAULT '#6C63FF',
+    is_default INTEGER NOT NULL DEFAULT 0,
+    parent_id INTEGER NOT NULL DEFAULT 0,
+    is_group INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TABLE IF NOT EXISTS ledger_budgets (
+    month TEXT PRIMARY KEY,
+    amount INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS ledger_meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL DEFAULT ''
+  );
+  CREATE TABLE IF NOT EXISTS ledger_transfers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    amount INTEGER NOT NULL,
+    from_account_id INTEGER NOT NULL,
+    from_account TEXT NOT NULL,
+    to_account_id INTEGER NOT NULL,
+    to_account TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    occurred_at TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+`
+
+// 每条迁移都是幂等的：可以重复执行，不会因列/索引已存在而失败。
+const MIGRATIONS: Record<number, string[]> = {
+  1: [
+    CREATE_SCHEMA_SQL,
+    "ALTER TABLE ledger_records ADD COLUMN type TEXT NOT NULL DEFAULT 'expense'",
+    "ALTER TABLE ledger_records ADD COLUMN amount INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE ledger_records ADD COLUMN category TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE ledger_records ADD COLUMN icon TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE ledger_records ADD COLUMN color TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE ledger_records ADD COLUMN note TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE ledger_records ADD COLUMN account TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE ledger_records ADD COLUMN account_id INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE ledger_records ADD COLUMN occurred_at TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE ledger_records ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE ledger_records ADD COLUMN reimburse_status INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE ledger_records ADD COLUMN reimburse_ref_id INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE ledger_categories ADD COLUMN name TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE ledger_categories ADD COLUMN type TEXT NOT NULL DEFAULT 'expense'",
+    "ALTER TABLE ledger_categories ADD COLUMN icon TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE ledger_categories ADD COLUMN color TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE ledger_categories ADD COLUMN is_default INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE ledger_categories ADD COLUMN parent_id INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE ledger_categories ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE ledger_accounts ADD COLUMN name TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE ledger_accounts ADD COLUMN balance INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE ledger_accounts ADD COLUMN icon TEXT NOT NULL DEFAULT '账'",
+    "ALTER TABLE ledger_accounts ADD COLUMN color TEXT NOT NULL DEFAULT '#6C63FF'",
+    "ALTER TABLE ledger_accounts ADD COLUMN is_default INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE ledger_accounts ADD COLUMN parent_id INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE ledger_accounts ADD COLUMN is_group INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE ledger_budgets ADD COLUMN amount INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE ledger_meta ADD COLUMN value TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE ledger_transfers ADD COLUMN amount INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE ledger_transfers ADD COLUMN from_account_id INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE ledger_transfers ADD COLUMN from_account TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE ledger_transfers ADD COLUMN to_account_id INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE ledger_transfers ADD COLUMN to_account TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE ledger_transfers ADD COLUMN note TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE ledger_transfers ADD COLUMN occurred_at TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE ledger_transfers ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0",
+    "CREATE INDEX IF NOT EXISTS idx_ledger_records_occurred_at ON ledger_records(occurred_at DESC)"
+  ]
+}
 
 export interface FrequentCategory extends Category {
   useCount: number
@@ -136,20 +240,134 @@ function tryOpenDatabase(sqlite: any, path: string): any | null {
   }
 }
 
+function readUserVersion(db: any): number {
+  try {
+    const row: any = db.prepare('PRAGMA user_version').get()
+    if (row == null) return 0
+    const value = Number(row['user_version'] ?? 0)
+    if (isNaN(value) || value < 0) return 0
+    return Math.round(value)
+  } catch (error) {
+    return 0
+  }
+}
+
+function writeUserVersion(db: any, version: number): void {
+  db.exec(`PRAGMA user_version = ${version}`)
+}
+
+function execMigrationSql(db: any, sql: string): void {
+  try {
+    db.exec(sql)
+  } catch (error) {
+    const text = `${error}`
+    if (text.indexOf('duplicate column name') >= 0 || text.indexOf('already exists') >= 0) return
+    throw error
+  }
+}
+
+// 打开 / 导入 / 切换数据库后都会调用：按版本逐级升级，失败则回滚并恢复升级前备份。
+function migrateDatabase(db: any, path: string, existedBefore: boolean): void {
+  const from = readUserVersion(db)
+  if (from > DB_VERSION) {
+    throw new Error(`数据库版本 ${from} 高于当前支持的版本 ${DB_VERSION}，请升级应用后再打开`)
+  }
+  if (from == DB_VERSION) return
+  let backupPath = ''
+  if (existedBefore) {
+    const dir = getBackupDir()
+    ensureDir(dir)
+    backupPath = `${dir}/auto_v${from}_${fileStamp()}.db`
+    try {
+      uni.getFileSystemManager().copyFileSync(path, backupPath)
+    } catch (error) {
+      console.error('升级前备份数据库失败', error)
+    }
+  }
+  db.exec('BEGIN')
+  try {
+    for (let version = from + 1; version <= DB_VERSION; version++) {
+      const steps = MIGRATIONS[version]
+      if (steps == null) continue
+      for (let i = 0; i < steps.length; i++) execMigrationSql(db, steps[i])
+      writeUserVersion(db, version)
+    }
+    db.exec('COMMIT')
+  } catch (error) {
+    try {
+      db.exec('ROLLBACK')
+    } catch (rollbackError) {
+      // 事务可能已回滚，忽略
+    }
+    try {
+      db.close()
+    } catch (closeError) {
+      // 已关闭，忽略
+    }
+    if (backupPath.length > 0) {
+      try {
+        uni.getFileSystemManager().copyFileSync(backupPath, path)
+      } catch (restoreError) {
+        console.error('恢复升级前数据库失败', restoreError)
+      }
+    }
+    throw error
+  }
+}
+
+const SCHEMA_REQUIREMENTS: Array<{ table: string, columns: string[] }> = [
+  { table: 'ledger_records', columns: ['id', 'type', 'amount', 'category', 'icon', 'color', 'note', 'account', 'account_id', 'occurred_at', 'created_at', 'reimburse_status', 'reimburse_ref_id'] },
+  { table: 'ledger_categories', columns: ['id', 'name', 'type', 'icon', 'color', 'is_default', 'parent_id', 'sort_order'] },
+  { table: 'ledger_accounts', columns: ['id', 'name', 'balance', 'icon', 'color', 'is_default', 'parent_id', 'is_group'] },
+  { table: 'ledger_budgets', columns: ['month', 'amount'] },
+  { table: 'ledger_meta', columns: ['key', 'value'] },
+  { table: 'ledger_transfers', columns: ['id', 'amount', 'from_account_id', 'from_account', 'to_account_id', 'to_account', 'note', 'occurred_at', 'created_at'] }
+]
+
+function tableColumnNames(db: any, table: string): string[] {
+  const rows = db.prepare(`PRAGMA table_info(${table})`).all() as Array<any>
+  const result: string[] = []
+  for (let i = 0; i < rows.length; i++) result.push(`${rows[i]['name']}`)
+  return result
+}
+
+// 迁移后强校验：缺表或缺列视为不兼容，阻止带病启动。
+function validateSchema(db: any): boolean {
+  for (let i = 0; i < SCHEMA_REQUIREMENTS.length; i++) {
+    const item = SCHEMA_REQUIREMENTS[i]
+    const tableRows = db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?`).all(item.table) as Array<any>
+    if (tableRows.length == 0) {
+      console.error('数据库缺少表', item.table)
+      return false
+    }
+    const columns = tableColumnNames(db, item.table)
+    for (let j = 0; j < item.columns.length; j++) {
+      if (columns.indexOf(item.columns[j]) < 0) {
+        console.error('数据库缺少列', item.table, item.columns[j])
+        return false
+      }
+    }
+  }
+  return true
+}
+
 async function openDatabase(): Promise<void> {
   const sqlite: any = await loadSqliteModule()
   sqliteModule = sqlite
   const candidates = candidateDatabasePaths()
   let opened: any = null
   let chosen = ''
+  let chosenExisted = false
   for (let i = 0; i < candidates.length; i++) {
     const path = candidates[i]
     if (!isWritablePath(path)) continue
     migrateLegacyDatabase(path, candidates)
+    const existedBefore = fileExists(path)
     const db = tryOpenDatabase(sqlite, path)
     if (db != null) {
       opened = db
       chosen = path
+      chosenExisted = existedBefore
       break
     }
   }
@@ -158,96 +376,14 @@ async function openDatabase(): Promise<void> {
   }
   databasePath = chosen
   database = opened
-  database.exec(`
-    CREATE TABLE IF NOT EXISTS ledger_records (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      type TEXT NOT NULL,
-      amount INTEGER NOT NULL,
-      category TEXT NOT NULL,
-      icon TEXT NOT NULL,
-      color TEXT NOT NULL,
-      note TEXT NOT NULL DEFAULT '',
-      account TEXT NOT NULL DEFAULT '',
-      account_id INTEGER NOT NULL DEFAULT 0,
-      occurred_at TEXT NOT NULL,
-      created_at INTEGER NOT NULL
-    );
-    CREATE INDEX IF NOT EXISTS idx_ledger_records_occurred_at ON ledger_records(occurred_at DESC);
-    CREATE TABLE IF NOT EXISTS ledger_categories (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      name TEXT NOT NULL,
-      type TEXT NOT NULL,
-      icon TEXT NOT NULL,
-      color TEXT NOT NULL,
-      is_default INTEGER NOT NULL DEFAULT 0,
-      parent_id INTEGER NOT NULL DEFAULT 0,
-      sort_order INTEGER NOT NULL DEFAULT 0,
-      UNIQUE(name, type)
-    );
-    CREATE TABLE IF NOT EXISTS ledger_accounts (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      name TEXT NOT NULL UNIQUE,
-      balance INTEGER NOT NULL DEFAULT 0,
-      icon TEXT NOT NULL DEFAULT '账',
-      color TEXT NOT NULL DEFAULT '#6C63FF',
-      is_default INTEGER NOT NULL DEFAULT 0,
-      parent_id INTEGER NOT NULL DEFAULT 0,
-      is_group INTEGER NOT NULL DEFAULT 0
-    );
-    CREATE TABLE IF NOT EXISTS ledger_budgets (
-      month TEXT PRIMARY KEY,
-      amount INTEGER NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS ledger_meta (
-      key TEXT PRIMARY KEY,
-      value TEXT NOT NULL DEFAULT ''
-    );
-    CREATE TABLE IF NOT EXISTS ledger_transfers (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      amount INTEGER NOT NULL,
-      from_account_id INTEGER NOT NULL,
-      from_account TEXT NOT NULL,
-      to_account_id INTEGER NOT NULL,
-      to_account TEXT NOT NULL,
-      note TEXT NOT NULL DEFAULT '',
-      occurred_at TEXT NOT NULL,
-      created_at INTEGER NOT NULL
-    );
-  `)
-  try {
-    database.exec('ALTER TABLE ledger_records ADD COLUMN account_id INTEGER NOT NULL DEFAULT 0')
-  } catch (error) {
-    // 字段已存在，忽略
-  }
-  try {
-    database.exec('ALTER TABLE ledger_records ADD COLUMN reimburse_status INTEGER NOT NULL DEFAULT 0')
-  } catch (error) {
-    // 字段已存在，忽略
-  }
-  try {
-    database.exec('ALTER TABLE ledger_records ADD COLUMN reimburse_ref_id INTEGER NOT NULL DEFAULT 0')
-  } catch (error) {
-    // 字段已存在，忽略
-  }
-  try {
-    database.exec('ALTER TABLE ledger_categories ADD COLUMN parent_id INTEGER NOT NULL DEFAULT 0')
-  } catch (error) {
-    // 字段已存在，忽略
-  }
-  try {
-    database.exec('ALTER TABLE ledger_categories ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0')
-  } catch (error) {
-    // 字段已存在，忽略
-  }
-  try {
-    database.exec('ALTER TABLE ledger_accounts ADD COLUMN parent_id INTEGER NOT NULL DEFAULT 0')
-  } catch (error) {
-    // 字段已存在，忽略
-  }
-  try {
-    database.exec('ALTER TABLE ledger_accounts ADD COLUMN is_group INTEGER NOT NULL DEFAULT 0')
-  } catch (error) {
-    // 字段已存在，忽略
+  migrateDatabase(opened, chosen, chosenExisted)
+  if (!validateSchema(opened)) {
+    try {
+      opened.close()
+    } catch (error) {
+      // 已关闭，忽略
+    }
+    throw new Error('数据库结构不兼容，已停止打开以避免数据损坏')
   }
   migrateCategorySortOrder()
   seedDefaults()
@@ -410,9 +546,10 @@ export function getBackupDir(): string {
   return `${getDatabaseDir()}/backups`
 }
 
-function getSwitchLogPath(): string {
-  return `${getDatabaseDir()}/db_switch_log.txt`
-}
+// 切换日志存本地 storage，不写文件：appendFileSync 在文件不存在时不会自动创建，
+// 且日志只是审计展示，依赖文件系统路径（尤其 databasePath 尚未就绪时）极易失败。
+const SWITCH_LOG_KEY = 'db_switch_log'
+const SWITCH_LOG_MAX = 200
 
 function fileStamp(): string {
   const now = new Date()
@@ -425,23 +562,21 @@ function logLine(message: string): string {
 }
 
 export function appendSwitchLog(message: string): void {
-  try {
-    uni.getFileSystemManager().appendFileSync(getSwitchLogPath(), `${logLine(message)}\n`, 'utf-8')
-  } catch (error) {
-    console.error('写入数据库日志失败', error)
-  }
+  const text = readStorageString(SWITCH_LOG_KEY, '')
+  const lines: string[] = text.length > 0 ? text.split('\n') : []
+  lines.push(logLine(message))
+  // 只保留最近若干条，避免日志无限增长
+  const start = lines.length > SWITCH_LOG_MAX ? lines.length - SWITCH_LOG_MAX : 0
+  writeStorageString(SWITCH_LOG_KEY, lines.slice(start).join('\n'))
 }
 
 export function readSwitchLog(): string[] {
   const result: string[] = []
-  try {
-    const text = uni.getFileSystemManager().readFileSync(getSwitchLogPath(), 'utf-8') as string
-    const lines = text.split('\n')
-    for (let i = lines.length - 1; i >= 0; i--) {
-      if (lines[i].trim().length > 0) result.push(lines[i])
-    }
-  } catch (error) {
-    // 日志文件还不存在
+  const text = readStorageString(SWITCH_LOG_KEY, '')
+  if (text.length == 0) return result
+  const lines = text.split('\n')
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (lines[i].trim().length > 0) result.push(lines[i])
   }
   return result
 }
@@ -450,8 +585,13 @@ function validateDatabaseFile(path: string): boolean {
   if (sqliteModule == null) return false
   try {
     const temp: any = new sqliteModule.DatabaseSync(path)
+    const version = readUserVersion(temp)
     const rows = temp.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'ledger_records'").all() as Array<any>
     temp.close()
+    if (version > DB_VERSION) {
+      console.error('数据库文件版本高于当前应用', version, DB_VERSION)
+      return false
+    }
     return rows.length > 0
   } catch (error) {
     console.error('校验数据库文件失败', error)
@@ -474,7 +614,7 @@ async function replaceActiveDatabase(sourcePath: string): Promise<string> {
   await initDatabase()
   const fs = uni.getFileSystemManager()
   const activePath = databasePath
-  fs.mkdirSync(getBackupDir(), true)
+  ensureDir(getBackupDir())
   const backupPath = `${getBackupDir()}/backup_${fileStamp()}.db`
   fs.copyFileSync(activePath, backupPath)
   closeDatabase()
@@ -497,7 +637,7 @@ async function replaceActiveDatabase(sourcePath: string): Promise<string> {
 export async function importDatabaseFile(sourcePath: string, sourceName: string): Promise<string> {
   await initDatabase()
   const fs = uni.getFileSystemManager()
-  fs.mkdirSync(getDatabasesDir(), true)
+  ensureDir(getDatabasesDir())
   const target = `${getDatabasesDir()}/imported_${fileStamp()}.db`
   fs.copyFileSync(sourcePath, target)
   if (!validateDatabaseFile(target)) {

@@ -36,3 +36,5 @@ rootProject.name = "xv-native-project"
 // 只保留记账应用实际使用的模块；官方模板中的 demo 模块不参与构建。
 include ':app'
 include ':uniappx'
+// MediaStore.Downloads 导出插件（UTS 原生实现）
+include ':uts-export-download'

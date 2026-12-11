@@ -1,0 +1,62 @@
+{
+  "id": "uts-export-download",
+  "displayName": "uts-export-download",
+  "version": "1.0.0",
+  "description": "通过 MediaStore.Downloads 导出文件到公共 Download 目录，无需所有文件访问权限",
+  "keywords": [
+    "uts-export-download"
+  ],
+  "repository": "",
+  "engines": {
+    "HBuilderX": "^4.0",
+    "uni-app": "^4.75",
+    "uni-app-x": "^4.75"
+  },
+  "dcloudext": {
+    "type": "uts",
+    "sale": {
+      "regular": {
+        "price": "0.00"
+      },
+      "sourcecode": {
+        "price": "0.00"
+      }
+    },
+    "contact": {
+      "qq": ""
+    },
+    "declaration": {
+      "ads": "无",
+      "data": "无",
+      "permissions": "无"
+    },
+    "npmurl": "",
+    "darkmode": "x",
+    "i18n": "x",
+    "widescreen": "x"
+  },
+  "uni_modules": {
+    "dependencies": [],
+    "encrypt": [],
+    "platforms": {
+      "client": {
+        "uni-app": {
+          "app": {
+            "android": {
+              "extVersion": "1.0.0",
+              "minVersion": "21"
+            }
+          }
+        },
+        "uni-app-x": {
+          "app": {
+            "android": {
+              "extVersion": "1.0.0",
+              "minVersion": "21"
+            }
+          }
+        }
+      }
+    }
+  }
+}
