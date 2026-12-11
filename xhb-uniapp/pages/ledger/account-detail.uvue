@@ -1,26 +1,32 @@
 <template>
   <view class="root">
+    <view class="nav-bar">
+      <view class="nav-side nav-left">
+        <uni-icons type="left" class="nav-back" @click="goBack" />
+      </view>
+      <text class="nav-title">{{ account.name }}</text>
+      <view class="nav-side nav-right">
+        <view class="nav-action-button" hover-class="nav-action-button-active" @click="toggleActionMenu">
+          <uni-icons type="more" class="nav-action-icon" />
+        </view>
+      </view>
+    </view>
+    <view v-if="showActionMenu" class="action-mask" @click="closeActionMenu"></view>
+    <view v-if="showActionMenu" class="action-menu">
+      <view class="action-item" @click="openSettings">
+        <uni-icons type="gear" class="action-item-icon" />
+        <text class="action-item-text">设置</text>
+      </view>
+    </view>
+
     <scroll-view class="scroll" direction="vertical" :show-scrollbar="false">
       <view class="body">
         <view class="balance-card">
-          <view class="balance-head">
-            <view class="account-icon" :style="{ backgroundColor: '#FFFFFF22' }">
-              <text class="account-icon-text">{{ account.icon }}</text>
-            </view>
-            <view class="balance-copy">
-              <text class="account-name">{{ account.name }}</text>
-              <text class="account-tag">{{ account.isDefault ? '默认账户' : '自定义账户' }}</text>
-            </view>
-            <view class="setting-link" @click="openSettings"><text class="setting-link-text">设置</text><uni-icons type="right" class="setting-link-icon" /></view>
-          </view>
           <text class="balance-label">当前余额</text>
           <view class="balance-row">
             <text class="balance-currency">¥</text>
             <text class="balance-value">{{ balanceText }}</text>
-          </view>
-          <view class="action-row">
-            <button class="primary-button" hover-class="primary-button-active" @click="addRecord"><text class="primary-button-text">记一笔</text></button>
-            <button class="modify-button" hover-class="modify-button-active" @click="openBalanceEditor"><text class="modify-button-text">修改余额</text></button>
+            <uni-icons type="compose" class="balance-edit-icon" @click="openBalanceEditor" />
           </view>
           <view class="stat-row">
             <view class="stat-item"><text class="stat-label">累计收入</text><text class="stat-value">+¥{{ incomeText }}</text></view>
@@ -44,6 +50,8 @@
         </view>
       </view>
     </scroll-view>
+
+    <button class="add-button" hover-class="add-button-active" @click="addRecord"><text class="add-button-text">＋</text></button>
 
     <view v-if="showEditor" class="mask" @click="closeEditor"></view>
     <view v-if="showEditor" class="sheet" :style="keyboardHeight > 0 ? { transform: 'translateY(-' + keyboardHeight + 'px)' } : {}">
@@ -102,6 +110,7 @@
   const groupAccounts = ref<Account[]>([])
   const recordBalanceChange = ref(true)
   const keyboardHeight = ref(0)
+  const showActionMenu = ref(false)
 
   const balanceText = computed((): string => formatMoney(account.value.balance))
   const summary = computed(() => summarize(records.value))
@@ -122,14 +131,29 @@
       transfers.value = await getAccountTransfers(current.id, current.name)
       accounts.value = await getLeafAccounts()
       groupAccounts.value = await getGroupAccounts()
-      uni.setNavigationBarTitle({ title: current.name })
     } catch (error) {
       console.error('读取账户详情失败', error)
       uni.showToast({ title: '账户读取失败', icon: 'none' })
     }
   }
 
+  function goBack(): void {
+    closeActionMenu()
+    uni.navigateBack({
+      fail: () => uni.switchTab({ url: '/pages/ledger/accounts' })
+    })
+  }
+
+  function toggleActionMenu(): void {
+    showActionMenu.value = !showActionMenu.value
+  }
+
+  function closeActionMenu(): void {
+    showActionMenu.value = false
+  }
+
   function openBalanceEditor(): void {
+    closeActionMenu()
     editingBalance.value = true
     nameText.value = account.value.name
     balanceInput.value = formatMoney(account.value.balance)
@@ -139,6 +163,7 @@
   }
 
   function openSettings(): void {
+    closeActionMenu()
     editingBalance.value = false
     nameText.value = account.value.name
     balanceInput.value = formatMoney(account.value.balance)
@@ -330,29 +355,31 @@
 <style>
   page { background-color: var(--background-color, #F6F7FB); }
   .root { flex: 1; background-color: var(--background-color, #F6F7FB); }
+  .nav-bar { position: relative; z-index: 40; flex-direction: row; align-items: center; padding: calc(var(--uni-safe-area-inset-top) + 6px) 12px 6px 12px; background-color: var(--background-color, #F6F7FB); }
+  .nav-side { width: 62px; height: 32px; flex-direction: row; align-items: center; }
+  .nav-right { position: relative; justify-content: flex-end; }
+  .nav-back { color: var(--text-color, #333333); font-size: 24px; padding: 4px; }
+  .nav-title { flex: 1; color: var(--text-color, #333333); font-size: 16px; font-weight: 600; text-align: center; }
+  .nav-action-button { width: 34px; height: 34px; border-radius: 17px; align-items: center; justify-content: center; }
+  .nav-action-button-active { background-color: var(--active-background-color, #F4F4F9); }
+  .nav-action-icon { color: var(--text-color, #333333); font-size: 24px; }
+  .action-mask { position: absolute; left: 0; top: 0; right: 0; bottom: 0; z-index: 35; }
+  .action-menu { position: absolute; z-index: 41; right: 12px; top: calc(var(--uni-safe-area-inset-top) + 44px); min-width: 112px; padding: 5px; border-radius: 12px; background-color: var(--list-background-color, #FFFFFF); box-shadow: 0 6px 18px #00000022; }
+  .action-item { flex-direction: row; align-items: center; padding: 10px 12px; border-radius: 9px; }
+  .action-item-icon { color: var(--app-primary-color, #6C63FF); font-size: 17px; margin-right: 9px; }
+  .action-item-text { color: var(--text-color, #333333); font-size: 13px; }
   .scroll { flex: 1; }
-  .body { padding: 12px 14px 30px 14px; }
+  .body { padding: 12px 14px 100px 14px; }
   .balance-card { padding: 16px 18px; border-radius: 20px; background-image: linear-gradient(to bottom right, var(--app-card-gradient-start, #625BF6), var(--app-card-gradient-end, #8A7BF0)); }
-  .balance-head { flex-direction: row; align-items: center; }
-  .account-icon { width: 38px; height: 38px; border-radius: 12px; align-items: center; justify-content: center; }
-  .account-icon-text { color: #FFFFFF; font-size: 16px; font-weight: 600; }
-  .balance-copy { flex: 1; margin-left: 10px; }
-  .account-name { color: #FFFFFF; font-size: 16px; font-weight: 600; }
-  .account-tag { color: #DCD9FF; font-size: 10px; margin-top: 3px; }
-  .setting-link { flex-direction: row; align-items: center; padding: 6px 0 6px 10px; }
-  .setting-link-text { color: #FFFFFF; font-size: 12px; }
-  .setting-link-icon { color: #FFFFFF; font-size: 12px; margin-left: 2px; }
-  .balance-label { color: #DCD9FF; font-size: 11px; margin-top: 14px; }
+  .balance-label { color: #DCD9FF; font-size: 11px; }
   .balance-row { flex-direction: row; align-items: center; margin-top: 3px; }
   .balance-currency { color: #FFFFFF; font-size: 18px; margin-right: 4px; }
   .balance-value { color: #FFFFFF; font-size: 30px; font-weight: 600; }
-  .action-row { flex-direction: row; margin-top: 12px; }
-  .primary-button { flex: 1; height: 34px; line-height: 34px; padding: 0; border-radius: 17px; background-color: var(--list-background-color, #FFFFFF); }
-  .primary-button-active { background-color: var(--app-primary-soft-color, #EFEEFF); }
-  .primary-button-text { color: var(--app-primary-color, #6C63FF); font-size: 12px; font-weight: 600; line-height: 34px; }
-  .modify-button { flex: 1; height: 34px; line-height: 34px; padding: 0; margin-left: 10px; border-radius: 17px; background-color: #FFFFFF2E; }
-  .modify-button-active { background-color: #FFFFFF18; }
-  .modify-button-text { color: #FFFFFF; font-size: 12px; font-weight: 500; line-height: 34px; }
+  .balance-edit-icon { color: #FFFFFF; font-size: 16px; margin-left: 10px; padding: 4px; opacity: 0.85; }
+  /* 与首页一致的悬浮记一笔按钮；低于弹窗层级，避免遮挡余额编辑 */
+  .add-button { position: absolute; right: 18px; bottom: calc(18px + var(--uni-safe-area-inset-bottom)); z-index: 10; width: 54px; height: 54px; padding: 0; border-radius: 18px; background-color: var(--app-primary-color, #6C63FF); box-shadow: 0 8px 20px #6C63FF45; }
+  .add-button-active { background-color: var(--app-primary-dark-color, #584FD8); }
+  .add-button-text { color: #FFFFFF; font-size: 28px; line-height: 54px; }
   .stat-row { flex-direction: row; margin-top: 14px; padding-top: 12px; border-top-width: 1px; border-top-style: solid; border-top-color: #FFFFFF26; }
   .stat-item { flex: 1; align-items: center; }
   .stat-label { color: #DCD9FF; font-size: 10px; }
