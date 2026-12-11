@@ -581,22 +581,67 @@ export function readSwitchLog(): string[] {
   return result
 }
 
-function validateDatabaseFile(path: string): boolean {
-  if (sqliteModule == null) return false
+// 最近一次校验失败的原因，供页面展示，避免只报「文件无效」而无法定位。
+let lastValidationError = ''
+
+export function getDatabaseValidationError(): string {
+  return lastValidationError
+}
+
+// 直接读文件头判断是否为 SQLite 文件。不依赖 sqlite 原生模块，
+// 打包 APK 里 UASM 打开「刚复制进沙盒的临时文件」偶发失败时用它兜底。
+// 必须按二进制读（ArrayBuffer），用 utf-8 解码二进制会抛错或丢字节，导致兜底也失效。
+const SQLITE_HEADER: number[] = [83, 81, 76, 105, 116, 101, 32, 102, 111, 114, 109, 97, 116, 32, 51]
+
+function isSqliteFile(path: string): boolean {
   try {
-    const temp: any = new sqliteModule.DatabaseSync(path)
-    const version = readUserVersion(temp)
-    const rows = temp.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'ledger_records'").all() as Array<any>
-    temp.close()
-    if (version > DB_VERSION) {
-      console.error('数据库文件版本高于当前应用', version, DB_VERSION)
-      return false
+    const buffer = uni.getFileSystemManager().readFileSync(path, null) as ArrayBuffer
+    if (buffer == null || buffer.byteLength < SQLITE_HEADER.length) return false
+    const bytes = new Uint8Array(buffer)
+    for (let i = 0; i < SQLITE_HEADER.length; i++) {
+      if (bytes[i] != SQLITE_HEADER[i]) return false
     }
-    return rows.length > 0
+    return true
   } catch (error) {
-    console.error('校验数据库文件失败', error)
     return false
   }
+}
+
+function validateDatabaseFile(path: string): boolean {
+  lastValidationError = ''
+  if (sqliteModule == null) {
+    lastValidationError = 'sqlite 模块未加载'
+    return false
+  }
+  let version = 0
+  let hasLedgerTable = false
+  try {
+    const temp: any = new sqliteModule.DatabaseSync(path)
+    try {
+      version = readUserVersion(temp)
+      const rows = temp.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'ledger_records'").all() as Array<any>
+      hasLedgerTable = rows.length > 0
+    } finally {
+      temp.close()
+    }
+  } catch (error) {
+    console.error('校验数据库文件失败', error)
+    lastValidationError = `无法打开：${error}`
+  }
+  if (version > DB_VERSION) {
+    lastValidationError = `版本 ${version} 高于当前 ${DB_VERSION}`
+    return false
+  }
+  if (hasLedgerTable) return true
+  // 原生模块能打开文件但查不到表，或打开失败：用文件头兜底。
+  // 真正的结构校验由随后 openDatabase 里的 migrateDatabase + validateSchema 完成，
+  // 失败会自动回滚并恢复备份，所以这里放宽不会引入损坏风险。
+  if (isSqliteFile(path)) {
+    lastValidationError = ''
+    return true
+  }
+  if (lastValidationError.length == 0) lastValidationError = '缺少账单表或不是 SQLite 文件'
+  return false
 }
 
 function closeDatabase(): void {
@@ -621,16 +666,22 @@ async function replaceActiveDatabase(sourcePath: string): Promise<string> {
   try {
     fs.copyFileSync(sourcePath, activePath)
     if (!validateDatabaseFile(activePath)) {
-      throw new Error('数据库文件不兼容')
+      throw new Error(`数据库文件不兼容：${lastValidationError}`)
     }
+    initPromise = null
+    // 把重新打开也纳入保护：结构不兼容会在这里抛错，必须恢复备份，
+    // 否则会把坏文件留在主库位置，导致下次启动直接打不开。
+    await initDatabase()
   } catch (error) {
-    fs.copyFileSync(backupPath, activePath)
+    try {
+      fs.copyFileSync(backupPath, activePath)
+    } catch (restoreError) {
+      console.error('恢复备份失败', restoreError)
+    }
     initPromise = null
     await initDatabase()
     throw error
   }
-  initPromise = null
-  await initDatabase()
   return backupPath
 }
 
@@ -646,7 +697,7 @@ export async function importDatabaseFile(sourcePath: string, sourceName: string)
     } catch (error) {
       // 忽略清理失败
     }
-    throw new Error('选择的文件不是有效的记账数据库')
+    throw new Error(`文件不是有效的记账数据库：${lastValidationError}`)
   }
   const backupPath = await replaceActiveDatabase(target)
   appendSwitchLog(`导入数据库 ${sourceName} -> ${target}，原数据库已备份 ${backupPath}`)
@@ -657,7 +708,7 @@ export async function switchDatabaseFile(filePath: string): Promise<string> {
   await initDatabase()
   if (filePath == databasePath) return ''
   if (!validateDatabaseFile(filePath)) {
-    throw new Error('该文件不是有效的记账数据库')
+    throw new Error(`文件不是有效的记账数据库：${lastValidationError}`)
   }
   const backupPath = await replaceActiveDatabase(filePath)
   appendSwitchLog(`切换数据库 -> ${filePath}，原数据库已备份 ${backupPath}`)
