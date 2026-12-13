@@ -1179,10 +1179,33 @@ function toTransfer(row: any): Transfer {
   }
 }
 
+export async function getTransfer(id: number): Promise<Transfer | null> {
+  await initDatabase()
+  const row: any = database.prepare('SELECT * FROM ledger_transfers WHERE id = ?').get(id)
+  return row == null ? null : toTransfer(row)
+}
+
 export async function saveTransfer(transfer: Transfer): Promise<number> {
   await initDatabase()
   database.exec('BEGIN')
   try {
+    if (transfer.id > 0) {
+      // 编辑：先还原原转账对余额的影响，再按新数据重新记账，避免出现差额。
+      const row: any = database.prepare('SELECT * FROM ledger_transfers WHERE id = ?').get(transfer.id)
+      if (row == null) throw new Error('转账记录不存在')
+      const old = toTransfer(row)
+      changeBalance(old.fromAccountId, old.fromAccount, old.amount)
+      changeBalance(old.toAccountId, old.toAccount, -old.amount)
+      database.prepare(`UPDATE ledger_transfers
+        SET amount = ?, from_account_id = ?, from_account = ?, to_account_id = ?, to_account = ?, note = ?, occurred_at = ?
+        WHERE id = ?`)
+        .run(transfer.amount, transfer.fromAccountId, transfer.fromAccount, transfer.toAccountId, transfer.toAccount,
+          transfer.note, transfer.occurredAt, transfer.id)
+      changeBalance(transfer.fromAccountId, transfer.fromAccount, -transfer.amount)
+      changeBalance(transfer.toAccountId, transfer.toAccount, transfer.amount)
+      database.exec('COMMIT')
+      return transfer.id
+    }
     const result: any = database.prepare(`INSERT INTO ledger_transfers
       (amount, from_account_id, from_account, to_account_id, to_account, note, occurred_at, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)

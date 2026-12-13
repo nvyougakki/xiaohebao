@@ -370,24 +370,7 @@
   }
 
   function openTransfer(transfer: Transfer): void {
-    uni.showModal({
-      title: '转账详情',
-      content: `${transfer.fromAccount} → ${transfer.toAccount}\n金额 ¥${formatMoney(transfer.amount)}\n时间 ${transfer.occurredAt}${transfer.note.length > 0 ? '\n备注 ' + transfer.note : ''}`,
-      confirmText: '删除转账',
-      cancelText: '关闭',
-      confirmColor: '#EF6A75',
-      success: async (result) => {
-        if (!result.confirm) return
-        try {
-          await deleteTransfer(transfer.id)
-          await loadData()
-          uni.showToast({ title: '已删除', icon: 'success' })
-        } catch (error) {
-          console.error('删除转账失败', error)
-          uni.showToast({ title: '删除失败，请重试', icon: 'none' })
-        }
-      }
-    })
+    uni.navigateTo({ url: `/pages/ledger/edit?transferId=${transfer.id}` })
   }
 
   onLoad((options: OnLoadOptions) => {
