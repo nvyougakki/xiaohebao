@@ -1,5 +1,5 @@
 import { DEFAULT_CATEGORY_TREE, currentDate, currentMonth, currentTime, pad2, shiftMonth } from './model'
-import type { Account, Category, LedgerRecord, RecordType, Transfer } from './model'
+import type { Account, Category, CategoryType, LedgerRecord, RecordType, Transfer } from './model'
 import { readStorageString, writeStorageString } from '../storage'
 
 let database: any = null
@@ -13,7 +13,7 @@ const ADJUST_ICON = '调'
 const ADJUST_COLOR = '#6C63FF'
 
 // 当前 App 支持的数据库结构版本。新增表结构变更时 +1，并追加一条 MIGRATIONS。
-const DB_VERSION = 1
+const DB_VERSION = 2
 
 const CREATE_SCHEMA_SQL = `
   CREATE TABLE IF NOT EXISTS ledger_records (
@@ -61,6 +61,7 @@ const CREATE_SCHEMA_SQL = `
   CREATE TABLE IF NOT EXISTS ledger_transfers (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     amount INTEGER NOT NULL,
+    category TEXT NOT NULL DEFAULT '转账',
     from_account_id INTEGER NOT NULL,
     from_account TEXT NOT NULL,
     to_account_id INTEGER NOT NULL,
@@ -112,6 +113,9 @@ const MIGRATIONS: Record<number, string[]> = {
     "ALTER TABLE ledger_transfers ADD COLUMN occurred_at TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE ledger_transfers ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0",
     "CREATE INDEX IF NOT EXISTS idx_ledger_records_occurred_at ON ledger_records(occurred_at DESC)"
+  ],
+  2: [
+    "ALTER TABLE ledger_transfers ADD COLUMN category TEXT NOT NULL DEFAULT '转账'"
   ]
 }
 
@@ -321,7 +325,7 @@ const SCHEMA_REQUIREMENTS: Array<{ table: string, columns: string[] }> = [
   { table: 'ledger_accounts', columns: ['id', 'name', 'balance', 'icon', 'color', 'is_default', 'parent_id', 'is_group'] },
   { table: 'ledger_budgets', columns: ['month', 'amount'] },
   { table: 'ledger_meta', columns: ['key', 'value'] },
-  { table: 'ledger_transfers', columns: ['id', 'amount', 'from_account_id', 'from_account', 'to_account_id', 'to_account', 'note', 'occurred_at', 'created_at'] }
+  { table: 'ledger_transfers', columns: ['id', 'amount', 'category', 'from_account_id', 'from_account', 'to_account_id', 'to_account', 'note', 'occurred_at', 'created_at'] }
 ]
 
 function tableColumnNames(db: any, table: string): string[] {
@@ -806,14 +810,14 @@ function findRecordSync(id: number): LedgerRecord | null {
   return row == null ? null : toRecord(row)
 }
 
-export async function getCategories(type: RecordType): Promise<Category[]> {
+export async function getCategories(type: CategoryType): Promise<Category[]> {
   await initDatabase()
   const rows = database.prepare('SELECT * FROM ledger_categories WHERE type = ? ORDER BY sort_order ASC, id ASC').all(type) as Array<any>
   return rows.map((row: any): Category => {
     return {
       id: Number(row['id']),
       name: `${row['name']}`,
-      type: row['type'] as RecordType,
+      type: row['type'] as CategoryType,
       icon: `${row['icon']}`,
       color: `${row['color']}`,
       isDefault: Number(row['is_default']) == 1,
@@ -823,7 +827,7 @@ export async function getCategories(type: RecordType): Promise<Category[]> {
   })
 }
 
-export async function addCategory(name: string, type: RecordType, color: string, parentId: number): Promise<void> {
+export async function addCategory(name: string, type: CategoryType, color: string, parentId: number): Promise<void> {
   await initDatabase()
   const icon = name.substring(0, 1)
   database.prepare(`INSERT INTO ledger_categories (name, type, icon, color, is_default, parent_id, sort_order)
@@ -1166,9 +1170,11 @@ export async function clearAllRecords(): Promise<void> {
 }
 
 function toTransfer(row: any): Transfer {
+  const category = `${row['category'] ?? ''}`
   return {
     id: Number(row['id']),
     amount: Number(row['amount']),
+    category: category.length > 0 ? category : '转账',
     fromAccountId: Number(row['from_account_id']),
     fromAccount: `${row['from_account']}`,
     toAccountId: Number(row['to_account_id']),
@@ -1187,6 +1193,7 @@ export async function getTransfer(id: number): Promise<Transfer | null> {
 
 export async function saveTransfer(transfer: Transfer): Promise<number> {
   await initDatabase()
+  const category = transfer.category != null && transfer.category.length > 0 ? transfer.category : '转账'
   database.exec('BEGIN')
   try {
     if (transfer.id > 0) {
@@ -1197,9 +1204,9 @@ export async function saveTransfer(transfer: Transfer): Promise<number> {
       changeBalance(old.fromAccountId, old.fromAccount, old.amount)
       changeBalance(old.toAccountId, old.toAccount, -old.amount)
       database.prepare(`UPDATE ledger_transfers
-        SET amount = ?, from_account_id = ?, from_account = ?, to_account_id = ?, to_account = ?, note = ?, occurred_at = ?
+        SET amount = ?, category = ?, from_account_id = ?, from_account = ?, to_account_id = ?, to_account = ?, note = ?, occurred_at = ?
         WHERE id = ?`)
-        .run(transfer.amount, transfer.fromAccountId, transfer.fromAccount, transfer.toAccountId, transfer.toAccount,
+        .run(transfer.amount, category, transfer.fromAccountId, transfer.fromAccount, transfer.toAccountId, transfer.toAccount,
           transfer.note, transfer.occurredAt, transfer.id)
       changeBalance(transfer.fromAccountId, transfer.fromAccount, -transfer.amount)
       changeBalance(transfer.toAccountId, transfer.toAccount, transfer.amount)
@@ -1207,9 +1214,9 @@ export async function saveTransfer(transfer: Transfer): Promise<number> {
       return transfer.id
     }
     const result: any = database.prepare(`INSERT INTO ledger_transfers
-      (amount, from_account_id, from_account, to_account_id, to_account, note, occurred_at, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(transfer.amount, transfer.fromAccountId, transfer.fromAccount, transfer.toAccountId, transfer.toAccount,
+      (amount, category, from_account_id, from_account, to_account_id, to_account, note, occurred_at, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(transfer.amount, category, transfer.fromAccountId, transfer.fromAccount, transfer.toAccountId, transfer.toAccount,
         transfer.note, transfer.occurredAt, Date.now())
     changeBalance(transfer.fromAccountId, transfer.fromAccount, -transfer.amount)
     changeBalance(transfer.toAccountId, transfer.toAccount, transfer.amount)

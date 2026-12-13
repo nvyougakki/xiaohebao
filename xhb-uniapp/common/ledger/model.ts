@@ -1,4 +1,5 @@
 export type RecordType = 'expense' | 'income'
+export type CategoryType = RecordType | 'transfer'
 
 export interface LedgerRecord {
   id: number
@@ -19,7 +20,7 @@ export interface LedgerRecord {
 export interface Category {
   id: number
   name: string
-  type: RecordType
+  type: CategoryType
   icon: string
   color: string
   isDefault: boolean
@@ -29,7 +30,7 @@ export interface Category {
 
 export interface CategorySeed {
   name: string
-  type: RecordType
+  type: CategoryType
   icon: string
   color: string
   children: CategorySeed[]
@@ -55,6 +56,7 @@ export interface AccountSeed {
 export interface Transfer {
   id: number
   amount: number
+  category: string
   fromAccountId: number
   fromAccount: string
   toAccountId: number
@@ -79,11 +81,11 @@ export const DEFAULT_ACCOUNTS: AccountSeed[] = [
 
 export const CATEGORY_COLORS = ['#6C63FF', '#FF8A65', '#4FA8DE', '#43AA8B', '#EC6E9E', '#F0A24A', '#8A93A6']
 
-function leaf(name: string, type: RecordType, icon: string, color: string): CategorySeed {
+function leaf(name: string, type: CategoryType, icon: string, color: string): CategorySeed {
   return { name: name, type: type, icon: icon, color: color, children: [] }
 }
 
-function root(name: string, type: RecordType, icon: string, color: string, children: CategorySeed[]): CategorySeed {
+function root(name: string, type: CategoryType, icon: string, color: string, children: CategorySeed[]): CategorySeed {
   return { name: name, type: type, icon: icon, color: color, children: children }
 }
 
@@ -169,7 +171,13 @@ export const DEFAULT_CATEGORY_TREE: CategorySeed[] = [
   root('其他收入', 'income', '其', '#8A93A6', [
     leaf('报销', 'income', '销', '#8A93A6'),
     leaf('退款', 'income', '退', '#8A93A6')
-  ])
+  ]),
+  leaf('转账', 'transfer', '转', '#6C63FF'),
+  leaf('理财', 'transfer', '理', '#4FA8DE'),
+  leaf('赎回', 'transfer', '赎', '#43AA8B'),
+  leaf('同名转账', 'transfer', '同', '#8A93A6'),
+  leaf('借出', 'transfer', '借', '#F0A24A'),
+  leaf('还款', 'transfer', '还', '#EC6E9E')
 ]
 
 export function pad2(value: number): string {

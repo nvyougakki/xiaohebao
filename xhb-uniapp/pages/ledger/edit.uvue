@@ -61,6 +61,16 @@
               <view class="transfer-picker-wrap"><ledger-account-picker :accounts="accounts" :value="toAccountId" :fit="true" title="选择转入账户" @change="changeToId" /></view>
             </view>
           </view>
+          <view class="card-heading transfer-category-heading"><text class="card-title">转账分类</text></view>
+          <view class="category-grid transfer-category-grid">
+            <view v-for="item in transferCategories" :key="item.id" class="category-item" @click="selectedTransferCategoryId = item.id">
+              <view class="category-icon" :style="{ backgroundColor: selectedTransferCategoryId == item.id ? item.color : item.color + '18' }">
+                <text class="category-icon-text" :style="{ color: selectedTransferCategoryId == item.id ? '#FFFFFF' : item.color }">{{ item.icon }}</text>
+              </view>
+              <text class="category-name" :class="{ selected: selectedTransferCategoryId == item.id }">{{ item.name }}</text>
+            </view>
+          </view>
+          <view v-if="transferCategories.length == 0" class="category-empty"><text class="category-empty-text">暂无转账分类</text></view>
           <text class="transfer-tip">转账只调整两个账户余额，不计入收支统计</text>
         </view>
       </view>
@@ -115,6 +125,8 @@
   const fromIndex = ref(0)
   const toIndex = ref(1)
   const categories = ref<Category[]>([])
+  const transferCategories = ref<Category[]>([])
+  const selectedTransferCategoryId = ref(0)
   const selectedRootId = ref(0)
   const selectedCategoryId = ref(0)
   const expression = ref('')
@@ -142,6 +154,20 @@
     const list = accounts.value
     if (list.length == 0) return 0
     return list[index < list.length ? index : 0].id
+  }
+  function defaultTransferCategoryId(): number {
+    const list = transferCategories.value
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].name == '转账') return list[i].id
+    }
+    return list.length > 0 ? list[0].id : 0
+  }
+  function findTransferCategoryId(name: string): number {
+    const list = transferCategories.value
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].name == name) return list[i].id
+    }
+    return 0
   }
   function findAccountIndex(id: number, name: string): number {
     const list = accounts.value
@@ -216,6 +242,13 @@
     }
     return null
   })
+  const selectedTransferCategoryName = computed((): string => {
+    const list = transferCategories.value
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].id == selectedTransferCategoryId.value) return list[i].name
+    }
+    return '转账'
+  })
 
   function amountValue(): number {
     return evaluateExpression(expression.value)
@@ -227,6 +260,8 @@
       const expense = await getCategories('expense')
       const income = await getCategories('income')
       categories.value = expense.concat(income)
+      transferCategories.value = await getCategories('transfer')
+      selectedTransferCategoryId.value = defaultTransferCategoryId()
       accounts.value = await getLeafAccounts()
       if (transferId.value > 0) {
         const transfer = await getTransfer(transferId.value)
@@ -240,10 +275,13 @@
         note.value = transfer.note
         occurredDate.value = transfer.occurredAt.substring(0, 10)
         occurredTime.value = transfer.occurredAt.length >= 16 ? transfer.occurredAt.substring(11, 16) : currentTime()
+        const transferCategoryId = findTransferCategoryId(transfer.category)
+        selectedTransferCategoryId.value = transferCategoryId > 0 ? transferCategoryId : defaultTransferCategoryId()
         const fromFound = findAccountIndex(transfer.fromAccountId, transfer.fromAccount)
         const toFound = findAccountIndex(transfer.toAccountId, transfer.toAccount)
         fromIndex.value = fromFound >= 0 ? fromFound : 0
         toIndex.value = toFound >= 0 ? toFound : otherAccountIndex(fromIndex.value)
+        if (toIndex.value == fromIndex.value) toIndex.value = otherAccountIndex(fromIndex.value)
         uni.setNavigationBarTitle({ title: '编辑转账' })
         return
       }
@@ -339,6 +377,13 @@
     const expense = await getCategories('expense')
     const income = await getCategories('income')
     categories.value = expense.concat(income)
+    const previousTransferId = selectedTransferCategoryId.value
+    transferCategories.value = await getCategories('transfer')
+    let transferFound = false
+    for (let i = 0; i < transferCategories.value.length; i++) {
+      if (transferCategories.value[i].id == previousTransferId) transferFound = true
+    }
+    selectedTransferCategoryId.value = transferFound ? previousTransferId : defaultTransferCategoryId()
   }
 
   function openCategoryEditor(level: number): void {
@@ -453,6 +498,7 @@
     reimbursePending.value = false
     if (type == 'transfer') {
       applyDefaultTransferAccounts()
+      if (selectedTransferCategoryId.value == 0) selectedTransferCategoryId.value = defaultTransferCategoryId()
       return
     }
     const roots = rootCategories.value
@@ -578,6 +624,7 @@
       const transfer: Transfer = {
         id: transferId.value,
         amount: Math.round(amount * 100),
+        category: selectedTransferCategoryName.value,
         fromAccountId: from.id,
         fromAccount: from.name,
         toAccountId: to.id,
@@ -669,16 +716,18 @@
   .category-empty { padding: 18px 0; align-items: center; }
   .category-empty-text { color: var(--active-color, #A0A0A0); font-size: 12px; }
   .transfer-card { padding: 15px; }
-  .transfer-line { flex-direction: row; align-items: center; }
+  .transfer-line { flex-direction: row; align-items: flex-start; }
   .transfer-side { flex: 1; }
-  .transfer-label { color: var(--active-color, #A0A0A0); font-size: 11px; }
+  .transfer-label { color: var(--active-color, #A0A0A0); font-size: 11px; line-height: 15px; }
   .transfer-picker-wrap { margin-top: 5px; }
   .transfer-account { flex-direction: row; align-items: center; margin-top: 5px; padding: 9px 11px; border-radius: 11px; background-color: var(--active-background-color, #F4F4F9); }
   .transfer-account-text { flex: 1; color: var(--text-color, #333333); font-size: 13px; font-weight: 500; }
   .transfer-arrow { color: var(--active-color, #A0A0A0); font-size: 16px; }
-  .transfer-swap { width: 34px; height: 34px; margin: 0 4px; border-radius: 17px; align-items: center; justify-content: center; background-color: var(--app-primary-soft-color, #EFEEFF); }
+  .transfer-swap { width: 30px; height: 30px; margin: 19px 4px 0 4px; border-radius: 15px; align-items: center; justify-content: center; background-color: var(--app-primary-soft-color, #EFEEFF); }
   .transfer-swap-active { background-color: var(--active-background-color, #F4F4F9); }
   .transfer-swap-icon { color: var(--app-primary-color, #6C63FF); font-size: 16px; font-weight: 600; }
+  .transfer-category-heading { margin-top: 14px; }
+  .transfer-category-grid { margin-top: 4px; }
   .edit-banner { height: 34px; align-items: center; justify-content: center; border-radius: 13px; background-color: var(--active-background-color, #F4F4F9); }
   .edit-banner-text { color: var(--app-primary-color, #6C63FF); font-size: 13px; font-weight: 600; }
   .transfer-tip { color: var(--active-color, #A0A0A0); font-size: 10px; margin-top: 10px; }

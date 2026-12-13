@@ -161,10 +161,12 @@
 
   watch((): number => props.value, (value: number): void => {
     currentId.value = value
-  })
+  }, { immediate: true })
 
   watch((): Account[] => props.accounts, (): void => {
-    if (currentId.value == 0 || findAccount(currentId.value) == null) {
+    if (props.value > 0) {
+      currentId.value = props.value
+    } else if (currentId.value == 0 || findAccount(currentId.value) == null) {
       currentId.value = defaultId()
     }
   })
