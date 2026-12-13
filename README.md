@@ -44,7 +44,13 @@ xhb-android/                Android 离线打包工程（Android Studio 直接�
 ├── libs/                   精简后的 SDK AAR（仅保留 arm64 + 必需模块）
 ├── tools/trim-runtime-aar.py   裁剪运行时 AAR（去 prefab、去 x86/armeabi）
 └── keystore/               签名密钥（不入库，需自行备份）
+
+scripts/                    本地辅助脚本（纳入版本管理）
+├── copy_assets.bat         HBuilderX 资源 → Android assets 同步
+└── README.md               脚本说明
 ```
+
+> 根目录下的临时 `.bat` / `.sh` / `.ps1` 一律不入库，脚本请统一放进 `scripts/`。
 
 ---
 
@@ -120,8 +126,8 @@ xhb-android/                Android 离线打包工程（Android Studio 直接�
 
 ### 出 APK
 
-1. HBuilderX → 发行 → 原生 App 本地打包，生成资源到 `xhb-uniapp/unpackage/dist/build/app-android/`；
-2. 把资源同步到 `xhb-android/app/src/main/assets/apps/__UNI__54DFBFA/www/`；
+1. HBuilderX → 发行 → 原生 App 本地打包 → 生成本地打包 App 资源，产出到 `xhb-uniapp/unpackage/resources/app-android/__UNI__54DFBFA/`；
+2. 双击 `scripts/copy_assets.bat`，把资源同步到 `xhb-android/app/src/main/assets/apps/__UNI__54DFBFA/`（脚本会先清空旧目录再复制，可重复执行）；
 3. Android Studio 打开 `xhb-android/`，构建 `assembleRelease`。
 
 命令行构建（注意两个环境变量）：
